@@ -62,7 +62,7 @@
     "@typescript/native-preview": "7.0.0-dev.20260707.2",
     "esbuild": "^0.28.2",
     "happy-dom": "^21.0.4",
-    "next": "~16.4.0",
+    "next": "~16.5.0",
     "postcss": "^8.5.34",
     "tailwindcss": "^4.3.5",
     "typescript": "^7.0.2",
