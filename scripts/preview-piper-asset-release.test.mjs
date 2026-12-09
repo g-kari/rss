@@ -33,10 +33,12 @@ async function app(t) {
     "dist/rust-wasm/piper_plus_wasm.js": 'export const loader = "old";\n',
     "dist/rust-wasm/piper_plus_wasm_bg.wasm": header,
   });
-  const ortFiles = Object.fromEntries(["", ".jsep", ".asyncify", ".jspi"].flatMap((flavor) => [
-    [`dist/ort-wasm-simd-threaded${flavor}.mjs`, "export const wasm = true;\n"],
-    [`dist/ort-wasm-simd-threaded${flavor}.wasm`, header],
-  ]));
+  const ortFiles = Object.fromEntries(
+    ["", ".jsep", ".asyncify", ".jspi"].flatMap((flavor) => [
+      [`dist/ort-wasm-simd-threaded${flavor}.mjs`, "export const wasm = true;\n"],
+      [`dist/ort-wasm-simd-threaded${flavor}.wasm`, header],
+    ]),
+  );
   const ort = await pkg("onnxruntime-web", "1.31.1", ortFiles);
   await symlink(piper, join(root, "node_modules", "piper-plus"), "junction");
   await symlink(ort, join(root, "node_modules", "onnxruntime-web"), "junction");
