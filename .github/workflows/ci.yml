@@ -44,6 +44,9 @@ jobs:
       - name: 同一ニュース判定のオフライン評価契約（通信・課金なし）
         run: node --test scripts/evaluations/jev-news-grouping/*.test.mjs
 
+      - name: Piper 配布前検査のオフラインテスト
+        run: node --test scripts/preview-piper-asset-release.test.mjs
+
       - name: production ビルド
         run: pnpm run build
 
