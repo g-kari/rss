@@ -32,6 +32,14 @@ jobs:
       - name: 依存パッケージインストール
         run: pnpm install --frozen-lockfile
 
+      - name: Show exact formatting diff on this test only
+        run: |
+          file=scripts/preview-piper-asset-release.test.mjs
+          cp "$file" "$RUNNER_TEMP/piper-original.mjs"
+          pnpm exec vp fmt "$file"
+          git diff -- "$file"
+          cp "$RUNNER_TEMP/piper-original.mjs" "$file"
+
       - name: check（lint + fmt + typecheck）
         run: pnpm run check
 
