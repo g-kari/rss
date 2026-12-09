@@ -40,13 +40,11 @@ async function app(t) {
   const ort = await pkg("onnxruntime-web", "1.31.1", ortFiles);
   await symlink(piper, join(root, "node_modules", "piper-plus"), "junction");
   await symlink(ort, join(root, "node_modules", "onnxruntime-web"), "junction");
-  return {
-    root,
-    piper,
-    ort,
-    run: (...args) =>
-      spawnSync(process.execPath, [script, ...args], { cwd: root, encoding: "utf-8" }),
-  };
+  function run(...args) {
+    const options = { cwd: root, encoding: "utf-8" };
+    return spawnSync(process.execPath, [script, ...args], options);
+  }
+  return { root, piper, ort, run };
 }
 
 function checked(run) {
