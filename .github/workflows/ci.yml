@@ -44,6 +44,15 @@ jobs:
       - name: 同一ニュース判定のオフライン評価契約（通信・課金なし）
         run: node --test scripts/evaluations/jev-news-grouping/*.test.mjs
 
+      - name: Piper 配布前検査のオフラインテスト
+        run: node --test scripts/preview-piper-asset-release.test.mjs
+
+      - name: Piper・ONNX Runtime の固定依存から実ファイルを確認
+        run: |
+          piper_version="$(node -p "require('./node_modules/piper-plus/package.json').version")"
+          ort_version="$(node -p "require('./node_modules/onnxruntime-web/package.json').version")"
+          node scripts/preview-piper-asset-release.mjs "$piper_version" "$ort_version"
+
       - name: production ビルド
         run: pnpm run build
 
