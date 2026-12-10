@@ -50,6 +50,7 @@ export function useArticleViewTts(
     isPlaying: ttsPlaying,
     isPaused: ttsPaused,
     endedCount: ttsEndedCount,
+    engine: ttsEngine,
     errorCount: ttsErrorCount,
     lastError: ttsLastError,
     rate: ttsRate,
@@ -68,10 +69,10 @@ export function useArticleViewTts(
   useEffect(() => {
     if (ttsErrorCount > prevErrorCountRef.current) {
       prevErrorCountRef.current = ttsErrorCount;
-      const message = formatTtsErrorMessage(ttsLastError);
+      const message = formatTtsErrorMessage(ttsLastError, ttsEngine);
       if (message) toast.error(message);
     }
-  }, [ttsErrorCount, ttsLastError, toast]);
+  }, [ttsEngine, ttsErrorCount, ttsLastError, toast]);
 
   // #727: 本人指定の10ポイント刻み。0%の次は100%へ戻す。
   const ttsCycleVolume = useCallback(() => {

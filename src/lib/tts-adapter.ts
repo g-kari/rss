@@ -92,7 +92,10 @@ export function normalizeWebSpeechError(rawError: string): TtsErrorCode {
  * `TtsErrorCode` 別のユーザー向け toast 文言を返す。`null` 戻り値は「toast 不要」を意味する
  * (silent skip 対象 + canceled)。
  */
-export function formatTtsErrorMessage(code: TtsErrorCode | null): string | null {
+export function formatTtsErrorMessage(
+  code: TtsErrorCode | null,
+  engine?: TtsEngineId,
+): string | null {
   if (code === null) return null;
   if (TTS_SILENT_SKIP_ERRORS.has(code)) return null;
   switch (code) {
@@ -107,9 +110,11 @@ export function formatTtsErrorMessage(code: TtsErrorCode | null): string | null 
     case "audio-hardware":
       return "音声出力デバイスでエラーが発生しました";
     case "network":
-      return "ネットワークエラーで読み上げに失敗しました";
+      return engine === "piper"
+        ? "音声データを取得できませんでした。もう一度試すか、設定の「表示」→「読み上げ音声」で別のボイスを選んでください。"
+        : "ネットワークエラーで読み上げに失敗しました";
     case "model-error":
-      return "Piper モデル読み込みに失敗しました";
+      return "音声モデルを読み込めませんでした。設定の「表示」→「読み上げ音声」で別のボイスを選んでください。";
     case "unknown":
       return "読み上げに失敗しました (詳細不明)";
     default:
