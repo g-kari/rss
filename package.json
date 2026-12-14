@@ -34,7 +34,7 @@
   },
   "dependencies": {
     "@cloudflare/puppeteer": "^2.0.1",
-    "@cloudflare/workers-oauth-provider": "1.4.0",
+    "@cloudflare/workers-oauth-provider": "1.4.2",
     "@modelcontextprotocol/server": "2.4.0",
     "@mozilla/readability": "^0.6.0",
     "@tanstack/react-virtual": "^3.14.32",
@@ -51,8 +51,8 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "^5.20261202.1",
-    "@opennextjs/cloudflare": "^1.20.19",
+    "@cloudflare/workers-types": "^5.20261209.1",
+    "@opennextjs/cloudflare": "^1.20.20",
     "@playwright/test": "^1.66.0",
     "@tailwindcss/postcss": "^4.3.5",
     "@testing-library/jest-dom": "^8.0.0",
@@ -69,7 +69,7 @@
     "vite": "^8.4.2",
     "vite-plus": "^1.10.0",
     "vitest": "^5.1.2",
-    "wrangler": "^4.171.0"
+    "wrangler": "^4.173.1"
   },
   "packageManager": "pnpm@10.34.9",
   "pnpm": {
