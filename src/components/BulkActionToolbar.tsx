@@ -2,13 +2,14 @@
 
 import { useCallback, useRef, useState } from "react";
 import SnoozeModal from "./SnoozeModal";
+import type { SnoozeSelection } from "../lib/snooze-selection";
 
 interface Props {
   selectedIds: ReadonlySet<string>;
   onBulkMarkRead: (ids: string[]) => void;
   onBulkToggleBookmark?: (ids: string[]) => void;
   onBulkToggleReadingList?: (ids: string[]) => void;
-  onBulkSnooze?: (ids: string[], durationMs: number) => void;
+  onBulkSnooze?: (ids: string[], selection: SnoozeSelection) => boolean;
   onBulkAddTag?: (ids: string[], tag: string) => void;
   onClear: () => void;
   /** 選択中の全記事がブックマーク済みかどうか (aria-pressed に使用) */
@@ -186,10 +187,10 @@ export default function BulkActionToolbar({
         <SnoozeModal
           articleTitle={`${count} 件の記事`}
           returnFocusEl={snoozeButtonRef.current}
-          onSnooze={(durationMs) => {
-            onBulkSnooze([...selectedIds], durationMs);
-            setShowSnoozeModal(false);
+          onSnooze={(selection) => {
+            if (!onBulkSnooze([...selectedIds], selection)) return false;
             onClear();
+            return true;
           }}
           onClose={() => setShowSnoozeModal(false)}
         />

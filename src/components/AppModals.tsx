@@ -1,6 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import type { SnoozeSelection } from "../lib/snooze-selection";
 import type { Article, Collection, Feed } from "../types";
 
 const KeyboardShortcutsModal = dynamic(() => import("./KeyboardShortcutsModal"), { ssr: false });
@@ -16,7 +17,7 @@ interface Props {
   sessionExpired: boolean;
   snoozeTargetId: string | null;
   snoozeArticleTitle: string;
-  onSnooze: (durationMs: number) => void;
+  onSnooze: (selection: SnoozeSelection) => boolean;
   onSnoozeClose: () => void;
   /** #748: snooze で article が DOM から消えた場合のフォーカス復元先 (App.tsx で activeElement snapshot 済) */
   snoozeReturnFocusEl: HTMLElement | null;
