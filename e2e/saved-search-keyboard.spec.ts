@@ -366,6 +366,43 @@ test("reader Space shortcut remains available after the save editor is closed", 
   await expect.poll(() => reader.evaluate((el) => el.scrollTop)).toBe(0);
 });
 
+for (const width of [390, 1280]) {
+  test(`typed search does not reuse an old suggestion at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.evaluate(() => {
+      localStorage.setItem("rss-search-history", JSON.stringify(["title:history"]));
+      localStorage.setItem(
+        "rss-saved-searches",
+        JSON.stringify([
+          { id: "saved", name: "Saved", query: "title:saved", createdAt: "2026-10-03T00:00:00Z" },
+        ]),
+      );
+    });
+    await page.reload();
+    const search = page.getByRole("combobox");
+    await search.focus();
+    await search.press("End");
+    await search.fill("title:typed");
+    await expect(search).toHaveAttribute("aria-expanded", "true");
+    await expect(search).not.toHaveAttribute("aria-activedescendant");
+    await search.press("Enter");
+    await expect(page.getByLabel("現在の検索")).toHaveText("title:typed");
+    await expect(search).toHaveValue("title:typed");
+    await expect(page.getByRole("listbox")).toHaveCount(0);
+    expect(
+      await page.evaluate(() => JSON.parse(localStorage.getItem("rss-search-history") ?? "[]")),
+    ).toEqual(["title:typed", "title:history"]);
+    await search.blur();
+    await search.focus();
+    await search.fill("title:edited");
+    await search.press("Shift+Delete");
+    expect(await saved(page)).toHaveLength(1);
+    await search.press("ArrowDown");
+    await search.press("Enter");
+    await expect(search).toHaveValue("title:saved");
+  });
+}
+
 for (const marker of [{ isComposing: true }, { keyCode: 229 }]) {
   test(`search IME owns candidate controls with ${JSON.stringify(marker)}`, async ({ page }) => {
     await page.evaluate(() => {
