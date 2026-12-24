@@ -17,6 +17,8 @@ import { usePopupLock } from "../../hooks/usePopupLock";
 
 // listbox に並べる候補項目の型。saved (保存済み検索) と history (履歴)
 // の 2 source を kind で区別して 1 つの index で管理する。
+const NO_SUGGESTION = -1;
+
 type SuggestionItem =
   | { kind: "saved"; id: string; name: string; query: string }
   | { kind: "history"; query: string };
@@ -97,7 +99,7 @@ export default function SearchBar() {
 
   // ハイライト中の option を viewport 内に保つ (FeedQuickSwitchModal 同パターン)。
   useEffect(() => {
-    if (!showHistory) return;
+    if (!showHistory || cursor === NO_SUGGESTION) return;
     const el = listboxRef.current?.querySelector<HTMLElement>(`#search-suggestion-${cursor}`);
     el?.scrollIntoView({ block: "nearest" });
   }, [cursor, showHistory]);
@@ -201,7 +203,8 @@ export default function SearchBar() {
     ],
   );
 
-  const activeDescendantId = listboxOpen ? `search-suggestion-${cursor}` : undefined;
+  const activeDescendantId =
+    listboxOpen && cursor >= 0 && cursor < items.length ? `search-suggestion-${cursor}` : undefined;
   const savedCount = savedSearches.length;
 
   return (
@@ -216,7 +219,12 @@ export default function SearchBar() {
         inputMode="search"
         placeholder="検索... (/ でフォーカス、title:foo OR -bar 等)"
         value={rawQuery}
-        onChange={(e) => updateQuery(e.target.value)}
+        onChange={(e) => {
+          // Editing the query cancels the active suggestion, but keeps the list
+          // available for an explicit Arrow/Home/End or pointer selection.
+          setCursor(NO_SUGGESTION);
+          updateQuery(e.target.value);
+        }}
         onKeyDown={handleSearchKeyDown}
         onFocus={() => {
           if (history.length > 0 || savedSearches.length > 0) setShowHistory(true);
