@@ -185,6 +185,38 @@ describe("new search text with existing suggestions", () => {
     ).toBe(true);
   });
 
+  it("does not select a new other-tab suggestion after the list briefly empties during editing", () => {
+    const key = "rss-saved-searches";
+    localStorage.setItem(
+      key,
+      JSON.stringify([
+        { id: "old", name: "Old", query: "title:old", createdAt: "2026-10-03T00:00:00Z" },
+      ]),
+    );
+    render(<Fixture />);
+    const search = screen.getByRole("combobox");
+    act(() => search.focus());
+    fireEvent.change(search, { target: { value: "title:typed" } });
+    expect(search).not.toHaveAttribute("aria-activedescendant");
+    const updateOtherTab = (items: unknown[]) => {
+      act(() => {
+        localStorage.setItem(key, JSON.stringify(items));
+        window.dispatchEvent(new StorageEvent("storage", { key, storageArea: localStorage }));
+      });
+    };
+    updateOtherTab([]);
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+    updateOtherTab([
+      { id: "new", name: "New", query: "title:new", createdAt: "2026-10-03T00:00:00Z" },
+    ]);
+    expect(screen.getByRole("option", { name: /New/ })).toBeInTheDocument();
+    expect(search).not.toHaveAttribute("aria-activedescendant");
+    fireEvent.keyDown(search, { key: "Delete", shiftKey: true });
+    expect(saved()).toHaveLength(1);
+    fireEvent.keyDown(search, { key: "Enter" });
+    expect(search).toHaveValue("title:typed");
+  });
+
   it("allows deliberate keyboard selection after editing the text", () => {
     const search = startSearch();
     fireEvent.keyDown(search, { key: "ArrowDown" });

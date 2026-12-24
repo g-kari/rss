@@ -91,7 +91,8 @@ export default function SearchBar() {
       return;
     }
     if (items.length === 0) {
-      setCursor(0);
+      // While editing, an empty list must not silently preselect a later arrival.
+      setCursor(NO_SUGGESTION);
     } else if (cursor > items.length - 1) {
       setCursor(items.length - 1);
     }

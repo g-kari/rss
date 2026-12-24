@@ -662,6 +662,36 @@ for (const width of [390, 1280]) {
   });
 }
 
+test("other-tab list refresh does not silently select a candidate while typing", async ({
+  page,
+}) => {
+  await saveNamed(page, "Initial");
+  const other = await sibling(page);
+  const search = page.getByRole("combobox");
+  await search.blur();
+  await search.focus();
+  await search.fill("title:typed");
+  await expect(search).not.toHaveAttribute("aria-activedescendant");
+  await other.evaluate(() => localStorage.setItem("rss-saved-searches", "[]"));
+  await expect(page.getByRole("listbox")).toHaveCount(0);
+  await other.evaluate(() =>
+    localStorage.setItem(
+      "rss-saved-searches",
+      JSON.stringify([
+        { id: "new", name: "New", query: "title:new", createdAt: "2026-10-03T00:00:00Z" },
+      ]),
+    ),
+  );
+  await expect(page.getByRole("option", { name: /New/ })).toBeVisible();
+  await expect(search).not.toHaveAttribute("aria-activedescendant");
+  await search.press("Shift+Delete");
+  expect(await saved(page)).toHaveLength(1);
+  await search.press("Enter");
+  await expect(page.getByLabel("現在の検索")).toHaveText("title:typed");
+  await assertSiblingIdle(other);
+  await other.close();
+});
+
 test("other-tab removal and clear update candidates without resurrecting removed searches", async ({
   page,
 }) => {
