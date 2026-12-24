@@ -145,6 +145,70 @@ describe("saved search editing", () => {
   });
 });
 
+describe("new search text with existing suggestions", () => {
+  function startSearch() {
+    localStorage.setItem("rss-search-history", JSON.stringify(["title:history"]));
+    localStorage.setItem(
+      "rss-saved-searches",
+      JSON.stringify([
+        { id: "saved", name: "Saved", query: "title:saved", createdAt: "2026-10-03T00:00:00Z" },
+      ]),
+    );
+    render(<Fixture />);
+    const search = screen.getByRole("combobox");
+    act(() => search.focus());
+    fireEvent.keyDown(search, { key: "End" });
+    fireEvent.change(search, { target: { value: "title:typed" } });
+    return search;
+  }
+
+  it("commits newly typed text, not the previously highlighted suggestion", () => {
+    const search = startSearch();
+    expect(search).toHaveAttribute("aria-expanded", "true");
+    fireEvent.keyDown(search, { key: "Enter" });
+    expect(search).toHaveValue("title:typed");
+    expect(search).toHaveAttribute("aria-expanded", "false");
+    expect(JSON.parse(localStorage.getItem("rss-search-history") ?? "[]")).toEqual([
+      "title:typed",
+      "title:history",
+    ]);
+    expect(saved()).toHaveLength(1);
+  });
+
+  it("leaves the open listbox without a selected suggestion during an edit", () => {
+    const search = startSearch();
+    expect(search).not.toHaveAttribute("aria-activedescendant");
+    expect(
+      screen
+        .getAllByRole("option")
+        .every((option) => option.getAttribute("aria-selected") === "false"),
+    ).toBe(true);
+  });
+
+  it("allows deliberate keyboard selection after editing the text", () => {
+    const search = startSearch();
+    fireEvent.keyDown(search, { key: "ArrowDown" });
+    expect(search).toHaveAttribute("aria-activedescendant", "search-suggestion-0");
+    fireEvent.keyDown(search, { key: "Enter" });
+    expect(search).toHaveValue("title:saved");
+    expect(JSON.parse(localStorage.getItem("rss-search-history") ?? "[]")).toEqual([
+      "title:saved",
+      "title:history",
+    ]);
+  });
+
+  it("does not delete a previously highlighted saved search when the input was edited", () => {
+    const search = startSearch();
+    fireEvent.keyDown(search, { key: "Home" });
+    fireEvent.change(search, { target: { value: "another query" } });
+    fireEvent.keyDown(search, { key: "Delete", shiftKey: true });
+    expect(saved()).toHaveLength(1);
+    expect(JSON.parse(localStorage.getItem("rss-search-history") ?? "[]")).toEqual([
+      "title:history",
+    ]);
+  });
+});
+
 describe("search input IME composition", () => {
   function openSuggestions() {
     localStorage.setItem(
