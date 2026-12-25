@@ -1,5 +1,7 @@
 "use client";
 
+import type { SnoozeAction, SnoozeSelection } from "../lib/snooze-selection";
+
 import {
   useMemo,
   useEffect,
@@ -105,7 +107,7 @@ interface Props {
   duplicateInfo?: Map<string, string[]>;
   /** #684: 値が変化するたびに「選択中記事へ強制スクロール」を再実行するトリガーカウンタ */
   anchorTrigger?: number;
-  onSnoozeArticle?: (id: string, durationMs: number) => void;
+  onSnoozeArticle?: SnoozeAction;
   /** コンテキストメニューから記事をスヌーズするコールバック (#933) */
   onContextMenuSnooze?: (article: Article) => void;
   onAddTag?: (articleId: string, tag: string) => void;
@@ -638,10 +640,7 @@ function ArticleList({
   );
 
   const handleBulkSnooze = useCallback(
-    (ids: string[], durationMs: number) => {
-      if (!onSnoozeArticle) return;
-      for (const id of ids) onSnoozeArticle(id, durationMs);
-    },
+    (ids: string[], selection: SnoozeSelection) => onSnoozeArticle?.(ids, selection) ?? false,
     [onSnoozeArticle],
   );
 

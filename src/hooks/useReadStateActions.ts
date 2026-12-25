@@ -1,6 +1,12 @@
 "use client";
 
 import {
+  resolveSnoozeUntil,
+  type SnoozeAction,
+  type SnoozeSelection,
+} from "../lib/snooze-selection";
+
+import {
   useCallback,
   type Dispatch,
   type MutableRefObject,
@@ -51,7 +57,7 @@ interface ReadStateActionResult {
   markBulkRead: (articleIds: string[]) => void;
   markAllRead: (feedId: string | null) => void;
   markAllReadWithUndo: (feedId: string | null, toast: ToastApi) => void;
-  snoozeArticle: (articleId: string, durationMs: number) => void;
+  snoozeArticle: SnoozeAction;
   setNote: (articleId: string, text: string) => void;
   deleteNote: (articleId: string) => void;
   setGlobalFilter: (filter: KeywordFilter | null) => void;
@@ -219,14 +225,21 @@ export function useReadStateActions(deps: ReadStateActionDeps): ReadStateActionR
   );
 
   const snoozeArticle = useCallback(
-    (articleId: string, durationMs: number) => {
-      const until = new Date(Date.now() + durationMs).toISOString();
+    (articleIds: string | readonly string[], selection: SnoozeSelection) => {
+      const ids = typeof articleIds === "string" ? [articleIds] : articleIds;
+      const untilMs = resolveSnoozeUntil(selection);
+      if (ids.length === 0 || untilMs === null) return false;
+      const until = new Date(untilMs).toISOString();
       setSnoozedUntil((prev) => {
-        const next = pruneExpiredSnoozes({ ...prev, [articleId]: until });
+        const next = pruneExpiredSnoozes({
+          ...prev,
+          ...Object.fromEntries(ids.map((id) => [id, until])),
+        });
         saveJson(STORAGE_KEYS.SNOOZED_UNTIL, next);
         return next;
       });
       scheduleSyncRef.current();
+      return true;
     },
     // useSyncedRef の戻り値は identity 不変のため deps 配列から除外 (react-hook-patterns.md 規範)
     // eslint-disable-next-line react-hooks/exhaustive-deps

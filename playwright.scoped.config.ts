@@ -26,6 +26,7 @@ export default defineConfig({
     "nsfw-mode-exit.spec.ts",
     "save-url.spec.ts",
     "article-note.spec.ts",
+    "snooze-time.spec.ts",
     "feed-add-paste.spec.ts",
     "article-actions-keyboard.spec.ts",
     "feed-menu-keyboard.spec.ts",
