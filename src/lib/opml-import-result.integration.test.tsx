@@ -325,11 +325,7 @@ describe.each(["sidebar", "settings"] as const)("%s actual import entry", (entry
     { title: "", expectedFeed: "Feed label", expectedFolder: "Folder label" },
     { title: "   ", expectedFeed: "Feed label", expectedFolder: "Folder label" },
     { title: "Preferred", expectedFeed: "Preferred", expectedFolder: "Preferred" },
-  ])("preserves OPML names when title is '$title'", async ({
-    title,
-    expectedFeed,
-    expectedFolder,
-  }) => {
+  ])("keeps OPML names: $title", async ({ title, expectedFeed, expectedFolder }) => {
     const { b } = await seed();
     const s = memoryBucket([b]);
     state.bucket = s.bucket;
