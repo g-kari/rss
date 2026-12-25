@@ -1,6 +1,11 @@
 import type { Article, Feed } from "@/types";
 import { stripHtml } from "@/lib/html";
 
+/** Markdown のリンク先にあるリテラル括弧を Markdown 構文として解釈させない。 */
+export function escapeMarkdownDestination(url: string): string {
+  return url.replace(/[\\()]/g, "\\$&");
+}
+
 /** ID Set に含まれる記事だけを入力順を保って返す。 */
 export function selectArticlesByIds(articles: Article[], ids: ReadonlySet<string>): Article[] {
   if (ids.size === 0) return [];

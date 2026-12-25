@@ -10,6 +10,7 @@
 import { parseHTML } from "linkedom/worker";
 import type { Article, Feed } from "@/types";
 import { sanitizeObsidianFilename } from "@/lib/obsidian";
+import { escapeMarkdownDestination } from "@/lib/export-shared";
 
 // ===== DOM 抽象化 =====
 
@@ -122,14 +123,14 @@ function nodeToMarkdown(node: DOMNode, depth = 0): string {
       const href = node.getAttribute?.("href") ?? "";
       const text = children().trim();
       if (!href) return text;
-      return `[${text}](${href})`;
+      return `[${text}](${escapeMarkdownDestination(href)})`;
     }
 
     // 画像
     case "img": {
       const src = node.getAttribute?.("src") ?? "";
       const alt = node.getAttribute?.("alt") ?? "";
-      return src ? `![${alt}](${src})` : "";
+      return src ? `![${alt}](${escapeMarkdownDestination(src)})` : "";
     }
 
     // コード
@@ -303,7 +304,7 @@ function escapeMarkdownLinkLabel(value: string): string {
 /** 記事を短い Markdown リンクへ変換する。 */
 export function articleToMarkdownLink(article: Article): string {
   const title = escapeMarkdownLinkLabel(article.title || article.link);
-  return `[${title}](${article.link})`;
+  return `[${title}](${escapeMarkdownDestination(article.link)})`;
 }
 
 /** ISO 8601 の公開日時から有効な YYYY-MM-DD だけを取り出す。 */
