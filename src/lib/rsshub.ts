@@ -177,7 +177,7 @@ const ROUTES: RSSHubRoute[] = [
   // Telegram: チャネル
   {
     service: "Telegram Channel",
-    pattern: /^https?:\/\/t\.me\/s?\/?([A-Za-z0-9_]{5,32})\/?$/,
+    pattern: /^https?:\/\/t\.me\/(?:s\/)?([A-Za-z0-9_]{5,32})\/?$/,
     build: (m) => `/telegram/channel/${m[1]}`,
   },
 ];
