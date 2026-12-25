@@ -322,6 +322,41 @@ describe.each(["sidebar", "settings"] as const)("%s actual import entry", (entry
     if (body.added) expect(body.feeds.map((feed) => feed.id)).toEqual([cHash]);
   });
   it.each([
+    { title: "", expectedFeed: "Feed label", expectedFolder: "Folder label" },
+    { title: "   ", expectedFeed: "Feed label", expectedFolder: "Folder label" },
+    { title: "Preferred", expectedFeed: "Preferred", expectedFolder: "Preferred" },
+  ])("keeps OPML names: $title", async ({ title, expectedFeed, expectedFolder }) => {
+    const { b } = await seed();
+    const s = memoryBucket([b]);
+    state.bucket = s.bucket;
+    const responses = connectRoute();
+    const text = `<?xml version="1.0"?><opml version="2.0"><body>
+      <outline title="${title}" text="Folder label">
+        <outline title="${title}" text="Feed label" xmlUrl="${C}"/>
+      </outline>
+      <outline title="" text="" xmlUrl="${A}"/>
+    </body></opml>`;
+    const outcome = await importThrough(entry, text);
+    expect(responses).toHaveLength(1);
+    expect(responses[0].status).toBe(200);
+    const body = responses[0].body;
+    expect([body.added, body.skipped, body.failed]).toEqual([2, 0, 0]);
+    expect(outcome.message).toEqual(describeOpmlImportResult(body));
+    const groups = JSON.parse(s.data.get(GROUPS) ?? "[]") as Array<{ id: string; name: string }>;
+    expect(groups.map((group) => group.name)).toEqual([expectedFolder]);
+    expect(s.subscriptions().find((sub) => sub.url === C)).toMatchObject({
+      customTitle: expectedFeed,
+      groupId: groups[0].id,
+    });
+    expect(body.feeds.find((feed) => feed.url === C)).toMatchObject({
+      title: expectedFeed,
+      groupId: groups[0].id,
+    });
+    expect(s.subscriptions().find((sub) => sub.url === A)?.customTitle).toBeUndefined();
+    expect(body.feeds.find((feed) => feed.url === A)?.title).toBe(A);
+    expect(s.subscriptions().find((sub) => sub.url === B)).toEqual(b);
+  });
+  it.each([
     { text: "", code: "INVALID_OPML" },
     { text: "not xml", code: "INVALID_OPML" },
     { text: "<opml><body/></opml>", code: "INVALID_OPML" },
