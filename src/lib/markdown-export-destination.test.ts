@@ -4,7 +4,11 @@ import { makeArticle } from "../../e2e/helpers/article";
 import { makeFeed } from "../../e2e/helpers/feed";
 import { downloadBlob } from "@/lib/download";
 import { exportArticlesToMarkdown, exportNotesToMarkdown } from "./export-markdown";
-import { articleToMarkdownCitation, articleToMarkdownLink, htmlToMarkdown } from "./html-to-markdown";
+import {
+  articleToMarkdownCitation,
+  articleToMarkdownLink,
+  htmlToMarkdown,
+} from "./html-to-markdown";
 
 vi.mock("@/lib/download", () => ({ downloadBlob: vi.fn() }));
 
@@ -39,13 +43,13 @@ describe("Markdown exports preserve the article URL", () => {
   it.each(urls)("preserves link and citation destination for %s", async (url) => {
     const article = makeArticle({ link: url, title: "Example" });
     expect((await destinations(articleToMarkdownLink(article))).links).toEqual([url]);
-    expect((await destinations(articleToMarkdownCitation(article, makeFeed()))).links).toEqual([
-      url,
-    ]);
+    const citation = articleToMarkdownCitation(article, makeFeed());
+    expect((await destinations(citation)).links).toEqual([url]);
   });
 
   it.each(urls)("preserves HTML link and image destination for %s", async (url) => {
-    const markdown = htmlToMarkdown(`<p><a href="${url}">Example</a><img src="${url}" alt="Figure"></p>`);
+    const html = `<p><a href="${url}">Example</a><img src="${url}" alt="Figure"></p>`;
+    const markdown = htmlToMarkdown(html);
     expect(await destinations(markdown)).toEqual({ links: [url], images: [url] });
   });
 
