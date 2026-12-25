@@ -692,6 +692,83 @@ test("other-tab list refresh does not silently select a candidate while typing",
   await other.close();
 });
 
+for (const action of ["Enter", "Shift+Delete"]) {
+  test(`other-tab prepend preserves explicit saved selection for ${action}`, async ({ page }) => {
+    await saveNamed(page, "B");
+    await saveNamed(page, "A");
+    const other = await sibling(page);
+    const search = page.getByRole("combobox");
+    await page.getByRole("main", { name: "記事本文" }).hover();
+    await search.blur();
+    await search.focus();
+    await expect(page.getByRole("option").filter({ hasText: /^A$/ })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    await search.press("ArrowDown");
+    await expect(page.getByRole("option").filter({ hasText: /^B$/ })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    await saveNamed(other, "C");
+    await expect(page.getByRole("option").filter({ hasText: /^C$/ })).toBeVisible();
+    await expect(page.getByRole("option").filter({ hasText: /^B$/ })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    await search.press(action);
+    if (action === "Enter") {
+      await expect(page.getByLabel("現在の検索")).toHaveText("title:B");
+      expect((await saved(page)).map((entry: { name: string }) => entry.name)).toEqual([
+        "C",
+        "A",
+        "B",
+      ]);
+    } else {
+      expect((await saved(page)).map((entry: { name: string }) => entry.name)).toEqual(["C", "A"]);
+      await expect(search).not.toHaveAttribute("aria-activedescendant");
+    }
+    await assertSiblingIdle(other);
+    await other.close();
+  });
+}
+
+test("other-tab same-length replacement clears a removed selection without deleting its replacement", async ({
+  page,
+}) => {
+  await saveNamed(page, "B");
+  await saveNamed(page, "A");
+  const other = await sibling(page);
+  const search = page.getByRole("combobox");
+  await page.getByRole("main", { name: "記事本文" }).hover();
+  await search.blur();
+  await search.focus();
+  await search.press("ArrowDown");
+  await expect(page.getByRole("option").filter({ hasText: /^B$/ })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await other.evaluate(() => {
+    const existing = JSON.parse(localStorage.getItem("rss-saved-searches") ?? "[]");
+    localStorage.setItem(
+      "rss-saved-searches",
+      JSON.stringify([
+        { id: "replacement", name: "C", query: "title:C", createdAt: "2026-10-03T00:00:00Z" },
+        existing.find((entry: { name: string }) => entry.name === "A"),
+      ]),
+    );
+  });
+  await expect(page.getByRole("option").filter({ hasText: /^C$/ })).toBeVisible();
+  await expect(page.getByRole("option").filter({ hasText: /^B$/ })).toHaveCount(0);
+  await expect(search).not.toHaveAttribute("aria-activedescendant");
+  await search.press("Shift+Delete");
+  expect((await saved(page)).map((entry: { name: string }) => entry.name)).toEqual(["C", "A"]);
+  await search.press("Enter");
+  await expect(page.getByLabel("現在の検索")).toHaveText("title:A");
+  await assertSiblingIdle(other);
+  await other.close();
+});
+
 test("other-tab removal and clear update candidates without resurrecting removed searches", async ({
   page,
 }) => {
