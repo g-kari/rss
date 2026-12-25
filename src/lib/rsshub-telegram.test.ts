@@ -19,7 +19,7 @@ describe("Telegram RSSHub channel URLs", () => {
   ])("preserves the full username in %s", (url, channel) => {
     expect(resolveRSSHubUrl(url, instance + "/")).toEqual({
       rsshubUrl: `${instance}/telegram/channel/${channel}`,
-      service: "Telegram",
+      service: "Telegram Channel",
     });
   });
 
