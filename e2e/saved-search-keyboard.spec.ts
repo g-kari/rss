@@ -366,6 +366,43 @@ test("reader Space shortcut remains available after the save editor is closed", 
   await expect.poll(() => reader.evaluate((el) => el.scrollTop)).toBe(0);
 });
 
+for (const width of [390, 1280]) {
+  test(`typed search does not reuse an old suggestion at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.evaluate(() => {
+      localStorage.setItem("rss-search-history", JSON.stringify(["title:history"]));
+      localStorage.setItem(
+        "rss-saved-searches",
+        JSON.stringify([
+          { id: "saved", name: "Saved", query: "title:saved", createdAt: "2026-10-03T00:00:00Z" },
+        ]),
+      );
+    });
+    await page.reload();
+    const search = page.getByRole("combobox");
+    await search.focus();
+    await search.press("End");
+    await search.fill("title:typed");
+    await expect(search).toHaveAttribute("aria-expanded", "true");
+    await expect(search).not.toHaveAttribute("aria-activedescendant");
+    await search.press("Enter");
+    await expect(page.getByLabel("現在の検索")).toHaveText("title:typed");
+    await expect(search).toHaveValue("title:typed");
+    await expect(page.getByRole("listbox")).toHaveCount(0);
+    expect(
+      await page.evaluate(() => JSON.parse(localStorage.getItem("rss-search-history") ?? "[]")),
+    ).toEqual(["title:typed", "title:history"]);
+    await search.blur();
+    await search.focus();
+    await search.fill("title:edited");
+    await search.press("Shift+Delete");
+    expect(await saved(page)).toHaveLength(1);
+    await search.press("ArrowDown");
+    await search.press("Enter");
+    await expect(search).toHaveValue("title:saved");
+  });
+}
+
 for (const marker of [{ isComposing: true }, { keyCode: 229 }]) {
   test(`search IME owns candidate controls with ${JSON.stringify(marker)}`, async ({ page }) => {
     await page.evaluate(() => {
@@ -624,6 +661,113 @@ for (const width of [390, 1280]) {
     await other.close();
   });
 }
+
+test("other-tab list refresh does not silently select a candidate while typing", async ({
+  page,
+}) => {
+  await saveNamed(page, "Initial");
+  const other = await sibling(page);
+  const search = page.getByRole("combobox");
+  await search.blur();
+  await search.focus();
+  await search.fill("title:typed");
+  await expect(search).not.toHaveAttribute("aria-activedescendant");
+  await other.evaluate(() => localStorage.setItem("rss-saved-searches", "[]"));
+  await expect(page.getByRole("listbox")).toHaveCount(0);
+  await other.evaluate(() =>
+    localStorage.setItem(
+      "rss-saved-searches",
+      JSON.stringify([
+        { id: "new", name: "New", query: "title:new", createdAt: "2026-10-03T00:00:00Z" },
+      ]),
+    ),
+  );
+  await expect(page.getByRole("option", { name: /New/ })).toBeVisible();
+  await expect(search).not.toHaveAttribute("aria-activedescendant");
+  await search.press("Shift+Delete");
+  expect(await saved(page)).toHaveLength(1);
+  await search.press("Enter");
+  await expect(page.getByLabel("現在の検索")).toHaveText("title:typed");
+  await assertSiblingIdle(other);
+  await other.close();
+});
+
+for (const action of ["Enter", "Shift+Delete"]) {
+  test(`other-tab prepend preserves explicit saved selection for ${action}`, async ({ page }) => {
+    await saveNamed(page, "B");
+    await saveNamed(page, "A");
+    const other = await sibling(page);
+    const search = page.getByRole("combobox");
+    await page.getByRole("main", { name: "記事本文" }).hover();
+    await search.blur();
+    await search.focus();
+    await expect(page.getByRole("option").filter({ hasText: /^A$/ })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    await search.press("ArrowDown");
+    await expect(page.getByRole("option").filter({ hasText: /^B$/ })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    await saveNamed(other, "C");
+    await expect(page.getByRole("option").filter({ hasText: /^C$/ })).toBeVisible();
+    await expect(page.getByRole("option").filter({ hasText: /^B$/ })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    await search.press(action);
+    if (action === "Enter") {
+      await expect(page.getByLabel("現在の検索")).toHaveText("title:B");
+      expect((await saved(page)).map((entry: { name: string }) => entry.name)).toEqual([
+        "C",
+        "A",
+        "B",
+      ]);
+    } else {
+      expect((await saved(page)).map((entry: { name: string }) => entry.name)).toEqual(["C", "A"]);
+      await expect(search).not.toHaveAttribute("aria-activedescendant");
+    }
+    await assertSiblingIdle(other);
+    await other.close();
+  });
+}
+
+test("other-tab same-length replacement clears a removed selection without deleting its replacement", async ({
+  page,
+}) => {
+  await saveNamed(page, "B");
+  await saveNamed(page, "A");
+  const other = await sibling(page);
+  const search = page.getByRole("combobox");
+  await page.getByRole("main", { name: "記事本文" }).hover();
+  await search.blur();
+  await search.focus();
+  await search.press("ArrowDown");
+  await expect(page.getByRole("option").filter({ hasText: /^B$/ })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await other.evaluate(() => {
+    const existing = JSON.parse(localStorage.getItem("rss-saved-searches") ?? "[]");
+    localStorage.setItem(
+      "rss-saved-searches",
+      JSON.stringify([
+        { id: "replacement", name: "C", query: "title:C", createdAt: "2026-10-03T00:00:00Z" },
+        existing.find((entry: { name: string }) => entry.name === "A"),
+      ]),
+    );
+  });
+  await expect(page.getByRole("option").filter({ hasText: /^C$/ })).toBeVisible();
+  await expect(page.getByRole("option").filter({ hasText: /^B$/ })).toHaveCount(0);
+  await expect(search).not.toHaveAttribute("aria-activedescendant");
+  await search.press("Shift+Delete");
+  expect((await saved(page)).map((entry: { name: string }) => entry.name)).toEqual(["C", "A"]);
+  await search.press("Enter");
+  await expect(page.getByLabel("現在の検索")).toHaveText("title:A");
+  await assertSiblingIdle(other);
+  await other.close();
+});
 
 test("other-tab removal and clear update candidates without resurrecting removed searches", async ({
   page,

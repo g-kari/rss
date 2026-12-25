@@ -145,6 +145,176 @@ describe("saved search editing", () => {
   });
 });
 
+describe("new search text with existing suggestions", () => {
+  function startSearch() {
+    localStorage.setItem("rss-search-history", JSON.stringify(["title:history"]));
+    localStorage.setItem(
+      "rss-saved-searches",
+      JSON.stringify([
+        { id: "saved", name: "Saved", query: "title:saved", createdAt: "2026-10-03T00:00:00Z" },
+      ]),
+    );
+    render(<Fixture />);
+    const search = screen.getByRole("combobox");
+    act(() => search.focus());
+    fireEvent.keyDown(search, { key: "End" });
+    fireEvent.change(search, { target: { value: "title:typed" } });
+    return search;
+  }
+
+  it("commits newly typed text, not the previously highlighted suggestion", () => {
+    const search = startSearch();
+    expect(search).toHaveAttribute("aria-expanded", "true");
+    fireEvent.keyDown(search, { key: "Enter" });
+    expect(search).toHaveValue("title:typed");
+    expect(search).toHaveAttribute("aria-expanded", "false");
+    expect(JSON.parse(localStorage.getItem("rss-search-history") ?? "[]")).toEqual([
+      "title:typed",
+      "title:history",
+    ]);
+    expect(saved()).toHaveLength(1);
+  });
+
+  it("leaves the open listbox without a selected suggestion during an edit", () => {
+    const search = startSearch();
+    expect(search).not.toHaveAttribute("aria-activedescendant");
+    expect(
+      screen
+        .getAllByRole("option")
+        .every((option) => option.getAttribute("aria-selected") === "false"),
+    ).toBe(true);
+  });
+
+  it("does not select a new other-tab suggestion after the list briefly empties during editing", () => {
+    const key = "rss-saved-searches";
+    localStorage.setItem(
+      key,
+      JSON.stringify([
+        { id: "old", name: "Old", query: "title:old", createdAt: "2026-10-03T00:00:00Z" },
+      ]),
+    );
+    render(<Fixture />);
+    const search = screen.getByRole("combobox");
+    act(() => search.focus());
+    fireEvent.change(search, { target: { value: "title:typed" } });
+    expect(search).not.toHaveAttribute("aria-activedescendant");
+    const updateOtherTab = (items: unknown[]) => {
+      act(() => {
+        localStorage.setItem(key, JSON.stringify(items));
+        window.dispatchEvent(new StorageEvent("storage", { key, storageArea: localStorage }));
+      });
+    };
+    updateOtherTab([]);
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+    updateOtherTab([
+      { id: "new", name: "New", query: "title:new", createdAt: "2026-10-03T00:00:00Z" },
+    ]);
+    expect(screen.getByRole("option", { name: /New/ })).toBeInTheDocument();
+    expect(search).not.toHaveAttribute("aria-activedescendant");
+    fireEvent.keyDown(search, { key: "Delete", shiftKey: true });
+    expect(saved()).toHaveLength(1);
+    fireEvent.keyDown(search, { key: "Enter" });
+    expect(search).toHaveValue("title:typed");
+  });
+
+  it("allows deliberate keyboard selection after editing the text", () => {
+    const search = startSearch();
+    fireEvent.keyDown(search, { key: "ArrowDown" });
+    expect(search).toHaveAttribute("aria-activedescendant", "search-suggestion-0");
+    fireEvent.keyDown(search, { key: "Enter" });
+    expect(search).toHaveValue("title:saved");
+    expect(JSON.parse(localStorage.getItem("rss-search-history") ?? "[]")).toEqual([
+      "title:saved",
+      "title:history",
+    ]);
+  });
+
+  it("does not delete a previously highlighted saved search when the input was edited", () => {
+    const search = startSearch();
+    fireEvent.keyDown(search, { key: "Home" });
+    fireEvent.change(search, { target: { value: "another query" } });
+    fireEvent.keyDown(search, { key: "Delete", shiftKey: true });
+    expect(saved()).toHaveLength(1);
+    expect(JSON.parse(localStorage.getItem("rss-search-history") ?? "[]")).toEqual([
+      "title:history",
+    ]);
+  });
+});
+
+describe("suggestion identity during other-tab updates", () => {
+  const key = "rss-saved-searches";
+  const entry = (id: string) => ({
+    id,
+    name: id.toUpperCase(),
+    query: `title:${id}`,
+    createdAt: "2026-10-03T00:00:00Z",
+  });
+  function publish(ids: string[]) {
+    act(() => {
+      localStorage.setItem(key, JSON.stringify(ids.map(entry)));
+      window.dispatchEvent(new StorageEvent("storage", { key, storageArea: localStorage }));
+    });
+  }
+  function open(ids = ["a", "b"], history: string[] = []) {
+    localStorage.setItem(key, JSON.stringify(ids.map(entry)));
+    localStorage.setItem("rss-search-history", JSON.stringify(history));
+    render(<Fixture />);
+    const search = screen.getByRole("combobox");
+    act(() => search.focus());
+    return search;
+  }
+  function active(search: HTMLElement) {
+    return document.getElementById(search.getAttribute("aria-activedescendant") ?? "");
+  }
+
+  it("applies the explicitly selected saved search after another tab prepends one", () => {
+    const search = open();
+    fireEvent.keyDown(search, { key: "End" });
+    publish(["c", "a", "b"]);
+    fireEvent.keyDown(search, { key: "Enter" });
+    expect(search).toHaveValue("title:b");
+  });
+
+  it("deletes only the explicitly selected saved search after another tab prepends one", () => {
+    const search = open();
+    fireEvent.keyDown(search, { key: "End" });
+    publish(["c", "a", "b"]);
+    fireEvent.keyDown(search, { key: "Delete", shiftKey: true });
+    expect(saved().map((item: { id: string }) => item.id)).toEqual(["c", "a"]);
+  });
+
+  it("clears selection when a same-length replacement removes the selected saved search", () => {
+    const search = open();
+    fireEvent.keyDown(search, { key: "End" });
+    publish(["c", "a"]);
+    expect(active(search)).toBeNull();
+    fireEvent.keyDown(search, { key: "Delete", shiftKey: true });
+    expect(saved().map((item: { id: string }) => item.id)).toEqual(["c", "a"]);
+    publish(["c", "a", "b"]);
+    expect(active(search)).toBeNull();
+    fireEvent.keyDown(search, { key: "Enter" });
+    expect(search).toHaveValue("title:original");
+  });
+
+  it("keeps a selected history entry active when saved searches move its row", () => {
+    const search = open(["a"], ["title:history"]);
+    fireEvent.keyDown(search, { key: "End" });
+    publish(["c", "a"]);
+    expect(active(search)).toHaveTextContent("title:history");
+    fireEvent.keyDown(search, { key: "Enter" });
+    expect(search).toHaveValue("title:history");
+  });
+
+  it("preserves the first option selected on focus when a different row is inserted", () => {
+    const search = open();
+    expect(active(search)).toHaveTextContent("A");
+    publish(["c", "a", "b"]);
+    expect(active(search)).toHaveTextContent("A");
+    fireEvent.keyDown(search, { key: "ArrowDown" });
+    expect(active(search)).toHaveTextContent("B");
+  });
+});
+
 describe("search input IME composition", () => {
   function openSuggestions() {
     localStorage.setItem(
