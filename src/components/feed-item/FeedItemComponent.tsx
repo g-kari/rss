@@ -22,7 +22,10 @@ const FeedDetailModal = dynamic(() => import("../FeedDetailModal"), { ssr: false
 import { useEventListener } from "@/hooks/useEventListener";
 import { usePopupLock } from "@/hooks/usePopupLock";
 import { formatCount } from "@/lib/article-utils";
-import { computeContextMenuPosition } from "@/lib/context-menu-position";
+import {
+  computeContextMenuPosition,
+  computeMenuVerticalPosition,
+} from "@/lib/context-menu-position";
 import { isAbortError } from "@/lib/fetch";
 import { devError } from "@/lib/dev-log";
 import type { FeedItemProps } from "./types";
@@ -290,11 +293,15 @@ function FeedItem({
       Math.max(0, window.innerWidth - menuBtnRect.right),
       window.innerWidth - MIN_MENU_WIDTH,
     );
-    const spaceBelow = window.innerHeight - menuBtnRect.bottom;
-    if (spaceBelow >= estimatedMenuHeight) {
-      return { top: menuBtnRect.bottom + 2, right: rightPos };
-    }
-    return { bottom: window.innerHeight - menuBtnRect.top + 2, right: rightPos };
+    return {
+      ...computeMenuVerticalPosition(
+        menuBtnRect.top - 2,
+        menuBtnRect.bottom + 2,
+        estimatedMenuHeight,
+        window.innerHeight,
+      ),
+      right: rightPos,
+    };
   })();
 
   const canDrag = !editing && !categoryEditing && !!onDragStartFeed;
