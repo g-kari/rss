@@ -22,7 +22,10 @@ const FeedDetailModal = dynamic(() => import("../FeedDetailModal"), { ssr: false
 import { useEventListener } from "@/hooks/useEventListener";
 import { usePopupLock } from "@/hooks/usePopupLock";
 import { formatCount } from "@/lib/article-utils";
-import { computeContextMenuPosition } from "@/lib/context-menu-position";
+import {
+  computeContextMenuPosition,
+  computeMenuVerticalPosition,
+} from "@/lib/context-menu-position";
 import { isAbortError } from "@/lib/fetch";
 import { devError } from "@/lib/dev-log";
 import type { FeedItemProps } from "./types";
@@ -134,7 +137,18 @@ function FeedItem({
 
   usePopupLock(menuOpen || muteOpen || groupOpen || viewOpen || digestOpen);
 
-  useEventListener("scroll", () => setMenuOpen(false), window, true);
+  useEventListener(
+    "scroll",
+    (event) => {
+      // Menus can now scroll within their viewport. Keep the owning portal open
+      // for internal scrolling; scrolling the background still dismisses it.
+      const ownMenu = document.getElementById(menuId);
+      if (event.target instanceof Element && ownMenu?.contains(event.target)) return;
+      setMenuOpen(false);
+    },
+    window,
+    true,
+  );
   useEventListener("resize", () => setMenuOpen(false));
 
   const startEdit = useCallback(
@@ -290,11 +304,15 @@ function FeedItem({
       Math.max(0, window.innerWidth - menuBtnRect.right),
       window.innerWidth - MIN_MENU_WIDTH,
     );
-    const spaceBelow = window.innerHeight - menuBtnRect.bottom;
-    if (spaceBelow >= estimatedMenuHeight) {
-      return { top: menuBtnRect.bottom + 2, right: rightPos };
-    }
-    return { bottom: window.innerHeight - menuBtnRect.top + 2, right: rightPos };
+    return {
+      ...computeMenuVerticalPosition(
+        menuBtnRect.top - 2,
+        menuBtnRect.bottom + 2,
+        estimatedMenuHeight,
+        window.innerHeight,
+      ),
+      right: rightPos,
+    };
   })();
 
   const canDrag = !editing && !categoryEditing && !!onDragStartFeed;

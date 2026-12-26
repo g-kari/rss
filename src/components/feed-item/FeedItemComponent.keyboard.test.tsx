@@ -168,6 +168,23 @@ describe("FeedItem native keyboard activation", () => {
     expect(trigger).toHaveFocus();
   });
 
+  it("keeps its own portal scroll open and closes on background scrolling", () => {
+    const { props, trigger } = setup();
+    fireEvent.click(trigger);
+    const menu = screen.getByRole("menu", { name: "フィード操作メニュー" });
+    fireEvent.scroll(menu);
+    expect(menu).toBeInTheDocument();
+    fireEvent.scroll(menu.firstElementChild!);
+    expect(menu).toBeInTheDocument();
+    fireEvent.scroll(screen.getByRole("main", { name: "記事本文" }));
+    expect(screen.queryByRole("menu")).toBeNull();
+    fireEvent.click(trigger);
+    expect(screen.getByRole("menu")).toBeInTheDocument();
+    fireEvent.scroll(window);
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(props.onSelect).not.toHaveBeenCalled();
+  });
+
   it("preserves pointer selection, inline rename and drag handlers", () => {
     const props = makeProps();
     props.onDragStartFeed = vi.fn();

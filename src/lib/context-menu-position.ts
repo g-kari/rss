@@ -8,13 +8,12 @@ import type { CSSProperties } from "react";
  *
  * - 右端マージン 4px を確保するため `left = min(x, viewport.w - minWidth - 4)` でクランプ
  * - 左端マージン 4px を確保するため `left = max(4, left)` で下限ガード
- * - 下スペース (`viewport.h - y`) が estimatedHeight 以上なら top アンカー、
- *   不足なら bottom アンカー (`viewport.h - y` を下端からのオフセットに)
+ * - 下に収まる場合は top アンカー、上に収まる場合は bottom アンカー。
+ *   どちらも不足する場合は広い側を選び、実際の余白を maxHeight として縦スクロールを許可する。
  *
  * viewport 寸法は引数で受けるか、未指定なら `window.innerWidth` / `window.innerHeight` から取得。
  *
- * 注: FeedItemComponent の `menuBtnRect` ベース分岐 (anchor が button bounding rect) は
- * algorithm が異なるため本 helper の対象外 (rightPos 計算で右寄せ)。
+ * FeedItemComponent のボタン起点は右寄せと上下の隙間を維持し、縦方向のみ同じ helper を使う。
  */
 export function computeContextMenuPosition(
   x: number,
@@ -25,9 +24,25 @@ export function computeContextMenuPosition(
   viewportHeight: number = typeof window !== "undefined" ? window.innerHeight : 0,
 ): CSSProperties {
   const left = Math.min(x, viewportWidth - minWidth - 4);
-  const spaceBelow = viewportHeight - y;
-  if (spaceBelow >= estimatedHeight) {
-    return { top: y, left: Math.max(4, left) };
+  return {
+    ...computeMenuVerticalPosition(y, y, estimatedHeight, viewportHeight),
+    left: Math.max(4, left),
+  };
+}
+
+/** 上下いずれにも収まらないメニューも、画面内で全項目をスクロールできるようにする。 */
+export function computeMenuVerticalPosition(
+  aboveAnchor: number,
+  belowAnchor: number,
+  estimatedHeight: number,
+  viewportHeight: number,
+): CSSProperties {
+  const above = Math.max(0, Math.min(aboveAnchor, viewportHeight));
+  const below = Math.max(0, Math.min(belowAnchor, viewportHeight));
+  const spaceAbove = above;
+  const spaceBelow = viewportHeight - below;
+  if (spaceBelow >= estimatedHeight || (spaceAbove < estimatedHeight && spaceBelow >= spaceAbove)) {
+    return { top: below, maxHeight: spaceBelow, overflowY: "auto" };
   }
-  return { bottom: viewportHeight - y, left: Math.max(4, left) };
+  return { bottom: viewportHeight - above, maxHeight: spaceAbove, overflowY: "auto" };
 }
