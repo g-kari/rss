@@ -333,3 +333,18 @@ for (const top of [0, 95]) {
     await unchangedReader(page, 0);
   });
 }
+
+test("scrolling the page outside the feed menu still dismisses it", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 140 });
+  await page.goto(fixtureUrl);
+  await page.addStyleTag({ content: "main { height: 800px }" });
+  const row = page.getByRole("button", { name: "Keyboard feed", exact: true });
+  await row.hover();
+  await page.getByRole("button", { name: "操作メニューを開く" }).click();
+  const menu = page.getByRole("menu", { name: "フィード操作メニュー" });
+  await expect(menu.getByRole("menuitem").first()).toBeFocused();
+  await page.evaluate(() => window.scrollTo(0, 200));
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+  await expect(menu).toHaveCount(0);
+  await unchangedReader(page, 0);
+});

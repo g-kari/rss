@@ -137,7 +137,18 @@ function FeedItem({
 
   usePopupLock(menuOpen || muteOpen || groupOpen || viewOpen || digestOpen);
 
-  useEventListener("scroll", () => setMenuOpen(false), window, true);
+  useEventListener(
+    "scroll",
+    (event) => {
+      // Menus can now scroll within their viewport. Keep the owning portal open
+      // for internal scrolling; scrolling the background still dismisses it.
+      const ownMenu = document.getElementById(menuId);
+      if (event.target instanceof Element && ownMenu?.contains(event.target)) return;
+      setMenuOpen(false);
+    },
+    window,
+    true,
+  );
   useEventListener("resize", () => setMenuOpen(false));
 
   const startEdit = useCallback(
