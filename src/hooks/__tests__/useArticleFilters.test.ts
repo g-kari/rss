@@ -22,7 +22,7 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { act, renderHook } from "@testing-library/react";
+import { act, cleanup, renderHook } from "@testing-library/react";
 import { useArticleFilters } from "../useArticleFilters";
 import { STORAGE_KEYS } from "../../lib/storage";
 
@@ -56,8 +56,20 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  store.clear();
-  vi.clearAllMocks();
+  try {
+    // Vitest has globals disabled, so React Testing Library cannot auto-register cleanup.
+    cleanup();
+    expect(document.body.childElementCount).toBe(0);
+    if (vi.isFakeTimers()) {
+      expect(vi.getTimerCount()).toBe(0);
+    }
+  } finally {
+    if (vi.isFakeTimers()) {
+      vi.useRealTimers();
+    }
+    store.clear();
+    vi.clearAllMocks();
+  }
 });
 
 // ---------------------------------------------------------------------------
@@ -238,6 +250,21 @@ describe("useArticleFilters (#912 Phase A)", () => {
       const { result } = renderHook(() => useArticleFilters(makeOptions()));
       act(() => result.current.updateQuery("React"));
       expect(result.current.rawQuery).toBe("React");
+    });
+
+    it("検索語は300ms後に反映し、未処理の更新をテスト終了時に残さない", () => {
+      vi.useFakeTimers();
+      const { result } = renderHook(() => useArticleFilters(makeOptions()));
+      act(() => result.current.updateQuery("React"));
+      act(() => vi.advanceTimersByTime(299));
+      expect(result.current.query).toBe("");
+      act(() => vi.advanceTimersByTime(1));
+      expect(result.current.query).toBe("React");
+
+      act(() => result.current.updateQuery("RSS"));
+      expect(result.current.query).toBe("React");
+      // Leave the next update pending; afterEach must unmount and cancel it.
+      expect(vi.getTimerCount()).toBe(1);
     });
 
     it("updateQuery で resetPage が呼ばれる", () => {
