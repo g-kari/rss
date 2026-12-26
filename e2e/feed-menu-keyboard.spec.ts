@@ -252,3 +252,39 @@ for (const theme of ["light", "dark"] as const) {
     });
   }
 }
+
+for (const top of [15, 90]) {
+  test(`feed context at y=${top}: every command is reachable in a short viewport`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 140 });
+    await page.goto(fixtureUrl);
+    await page.addStyleTag({ content: `aside { position: fixed; top: ${top}px; left: 0 }` });
+    const row = page.getByRole("button", { name: "Keyboard feed", exact: true });
+    await row.click({ button: "right" });
+    const menu = page.getByRole("menu", { name: "フィード操作メニュー" });
+    const items = menu.getByRole("menuitem");
+    await expect(items.first()).toBeFocused();
+    const box = (await menu.boundingBox())!;
+    expect(box.y).toBeGreaterThanOrEqual(0);
+    expect(box.y + box.height).toBeLessThanOrEqual(140);
+    expect(await menu.evaluate((el) => getComputedStyle(el).overflowY)).toBe("auto");
+    await menu.hover();
+    await page.mouse.wheel(0, 500);
+    await expect.poll(() => menu.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+    await page.keyboard.press("End");
+    await expect(items.last()).toBeFocused();
+    const last = (await items.last().boundingBox())!;
+    expect(last.y).toBeGreaterThanOrEqual(0);
+    expect(last.y + last.height).toBeLessThanOrEqual(140);
+    await page.keyboard.press("Home");
+    await expect(items.first()).toBeFocused();
+    const first = (await items.first().boundingBox())!;
+    expect(first.y).toBeGreaterThanOrEqual(0);
+    expect(first.y + first.height).toBeLessThanOrEqual(140);
+    await page.keyboard.press("Escape");
+    await expect(menu).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "操作メニューを開く" })).toBeFocused();
+    await unchangedReader(page, 0);
+  });
+}
