@@ -74,28 +74,30 @@ export function useArticleUnreadStats(
   // FeedSidebar の不要 re-render を防ぐ (`react-state-ref.md` の規範)。
   const lastPublishedRef = useRef<Map<string, string>>(new Map());
   const unreadByFeedRef = useRef<Map<string, number>>(new Map());
-  // signature 早期 return ガード (#1141): articles reference 変化でも structural signature
-  // (length + 末尾 5 件 id@publishedAt) が一致なら Date.parse 全件 skip。ポーリングで
-  // 新規 array reference (構造同一) が頻発するときの 500+ 記事 Date.parse 累積を防ぐ。
-  const lastPublishedSignatureRef = useRef<string | null>(null);
+  // 最新記事時刻の算出に必要な入力 (feedHash / publishedAt) を全件比較する。
+  // 末尾だけの比較では同じ件数の先頭・途中更新やフィード移動を見落とす。
+  // 変更のないポーリングでは全件の Date.parse を省略し、Map の参照も維持する。
+  const lastPublishedInputsRef = useRef<ReadonlyArray<readonly [string, string | null]> | null>(
+    null,
+  );
 
   // articles のみ依存: feedHash → 最新 publishedAt
   // readIds 変化 (j キー連打 / mark-all-read) では再計算しない
   const lastPublishedByFeed = useMemo(() => {
-    // signature 早期 return: articles の length + 末尾 5 件 id+publishedAt で構造変化検出。
-    // 中間挿入/削除は稀 (ポーリングは末尾追加が default)、末尾 5 件 signature で実用充足。
-    const tailStart = Math.max(0, articles.length - 5);
-    let tailSignature = "";
-    for (let i = tailStart; i < articles.length; i++) {
-      if (i > tailStart) tailSignature += "|";
-      const article = articles[i];
-      tailSignature += `${article.id}@${article.publishedAt ?? ""}`;
-    }
-    const signature = `${articles.length}:${tailSignature}`;
-    if (signature === lastPublishedSignatureRef.current) {
+    const previous = lastPublishedInputsRef.current;
+    if (
+      previous?.length === articles.length &&
+      articles.every(
+        (article, index) =>
+          article.feedHash === previous[index][0] && article.publishedAt === previous[index][1],
+      )
+    ) {
       return lastPublishedRef.current;
     }
-    lastPublishedSignatureRef.current = signature;
+    lastPublishedInputsRef.current = articles.map((article) => [
+      article.feedHash,
+      article.publishedAt,
+    ]);
 
     // feedHash → タイムスタンプ (ms) で比較して二重 Date.parse を回避 (#901)。
     // 比較ループ内では数値 Map を使い、publishedAt は「勝者」確定後に 1 回だけ文字列 Map に格納。
@@ -104,6 +106,7 @@ export function useArticleUnreadStats(
     for (const a of articles) {
       if (!a.publishedAt) continue;
       const ts = Date.parse(a.publishedAt);
+      if (!Number.isFinite(ts)) continue;
       const prevTs = tsMap.get(a.feedHash);
       // ISO 8601 文字列の lexicographic 比較は timezone offset 形式 (`+09:00`/`+00:00`) と
       // `.000Z` で同 absolute moment でも `+` (0x2B) < `.` (0x2E) で誤判定する罠を防ぐ。
