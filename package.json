@@ -51,8 +51,8 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "^5.20261216.1",
-    "@opennextjs/cloudflare": "^1.21.1",
+    "@cloudflare/workers-types": "^5.20261223.1",
+    "@opennextjs/cloudflare": "^1.21.2",
     "@playwright/test": "^1.66.1",
     "@tailwindcss/postcss": "^4.3.5",
     "@testing-library/jest-dom": "^8.0.0",
@@ -69,7 +69,7 @@
     "vite": "^8.4.4",
     "vite-plus": "^1.11.0",
     "vitest": "^5.1.2",
-    "wrangler": "^4.176.0"
+    "wrangler": "^4.177.0"
   },
   "packageManager": "pnpm@10.34.10",
   "pnpm": {
