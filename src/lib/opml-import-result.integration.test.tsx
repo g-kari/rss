@@ -356,6 +356,60 @@ describe.each(["sidebar", "settings"] as const)("%s actual import entry", (entry
     expect(body.feeds.find((feed) => feed.url === A)?.title).toBe(A);
     expect(s.subscriptions().find((sub) => sub.url === B)).toEqual(b);
   });
+  // Independent current-base acceptance: Unicode labels/escaped XML and repeated import.
+  it.each([
+    { title: "　", folderTitle: "　", expectFeed: "台湾 & 東京", expectGroup: "旅 & 食" },
+    {
+      title: "優先 &amp; 名",
+      folderTitle: "親 &amp; 名",
+      expectFeed: "優先 & 名",
+      expectGroup: "親 & 名",
+    },
+  ])(
+    "keeps Unicode names and does not mutate duplicates: $expectFeed",
+    async ({ title, folderTitle, expectFeed, expectGroup }) => {
+      const { b } = await seed();
+      const s = memoryBucket([b]);
+      state.bucket = s.bucket;
+      const responses = connectRoute();
+      const text = `<?xml version="1.0"?><opml version="2.0"><body>
+      <outline title="${folderTitle}" text="旅 &amp; 食">
+        <outline title="${title}" text="台湾 &amp; 東京" xmlUrl="${C}"/>
+      </outline>
+      <outline title="　" text="　" xmlUrl="${A}"/>
+    </body></opml>`;
+      const result = await importThrough(entry, text);
+      expect(responses).toHaveLength(1);
+      expect(responses[0].status).toBe(200);
+      expect(result.message).toEqual(describeOpmlImportResult(responses[0].body));
+      const groups = JSON.parse(s.data.get(GROUPS) ?? "[]") as Array<{ id: string; name: string }>;
+      expect(groups.map((g) => g.name)).toEqual([expectGroup]);
+      expect(responses[0].body.feeds.find((f) => f.url === C)).toMatchObject({
+        title: expectFeed,
+        groupId: groups[0].id,
+      });
+      expect(s.subscriptions().find((f) => f.url === C)).toMatchObject({
+        customTitle: expectFeed,
+        groupId: groups[0].id,
+      });
+      expect(s.subscriptions().find((f) => f.url === A)?.customTitle).toBeUndefined();
+      expect(responses[0].body.feeds.find((f) => f.url === A)?.title).toBe(A);
+      expect(s.subscriptions().find((f) => f.url === B)).toEqual(b);
+      const snapshot = JSON.stringify(s.subscriptions());
+      const beforeGroups = s.data.get(GROUPS);
+      const second = await POST(
+        new Request("https://reader.example/api/feeds/import", {
+          method: "POST",
+          headers: { "content-type": "text/xml" },
+          body: text,
+        }),
+      );
+      expect(second.status).toBe(200);
+      expect(await second.json()).toMatchObject({ added: 0, skipped: 2, failed: 0 });
+      expect(JSON.stringify(s.subscriptions())).toBe(snapshot);
+      expect(s.data.get(GROUPS)).toBe(beforeGroups);
+    },
+  );
   it.each([
     { text: "", code: "INVALID_OPML" },
     { text: "not xml", code: "INVALID_OPML" },
