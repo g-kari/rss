@@ -104,6 +104,24 @@ describe("SidebarFooter の主要導線", () => {
     expect(menu.parentElement).toBe(document.body);
   });
 
+  it("shows the OPML scope and limitations in the sidebar before any action", () => {
+    const props = makeProps();
+    render(<SidebarFooter {...props} />);
+    const { menu } = openMenu();
+    const importButton = within(menu).getByRole("menuitem", { name: "OPML インポート" });
+    const exportButton = within(menu).getByRole("menuitem", { name: "OPML エクスポート" });
+    const importNote = within(importButton).getByText(/直近の同名フォルダーは同じグループ/);
+    const exportNote = within(exportButton).getByText(/購読と空でないグループのみ/);
+    expect(importNote).toBeVisible();
+    expect(importNote).toHaveTextContent("階層は保持されません");
+    expect(exportNote).toBeVisible();
+    expect(exportNote).toHaveTextContent("記事状態等は別途 JSON");
+    expect(importButton).toHaveAccessibleDescription(importNote.textContent!);
+    expect(exportButton).toHaveAccessibleDescription(exportNote.textContent!);
+    expect(props.onImport).not.toHaveBeenCalled();
+    expect(props.onExportOpml).not.toHaveBeenCalled();
+  });
+
   it.each([
     ["読書統計", "onShowStats"],
     ["ダークモードに切替", "onToggleTheme"],
