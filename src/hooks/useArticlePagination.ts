@@ -140,9 +140,16 @@ export function useArticlePagination(
     const observer = new IntersectionObserver(
       (entries) => {
         if (disposed) return;
-        const latest = entries.at(-1);
-        if (!latest || latest.isIntersecting === intersecting) return;
-        intersecting = latest.isIntersecting;
+        // The queue can contain an exit and re-entry in one callback (W3C
+        // Intersection Observer §3.2.5–6). Remember every transition, but load
+        // at most once and only if the sentinel is still intersecting at the end.
+        let changed = false;
+        for (const entry of entries) {
+          if (entry.isIntersecting === intersecting) continue;
+          intersecting = entry.isIntersecting;
+          changed = true;
+        }
+        if (!changed) return;
         cancelRetry();
         if (intersecting) attempt(lastLoadAtRef.current);
       },

@@ -25,9 +25,12 @@ class MockObserver {
     this.target = target;
   }
 
-  emit(isIntersecting: boolean) {
+  emit(...states: boolean[]) {
     this.callback(
-      [{ target: this.target, isIntersecting } as IntersectionObserverEntry],
+      states.map(
+        (isIntersecting) =>
+          ({ target: this.target, isIntersecting }) as IntersectionObserverEntry,
+      ),
       this as unknown as IntersectionObserver,
     );
   }
@@ -102,6 +105,63 @@ describe("useArticlePagination sentinel cooldown", () => {
     advance(117);
     expect(result.current.visible).toHaveLength(6);
     advance(5000);
+    expect(result.current.visible).toHaveLength(6);
+  });
+
+  it.each([
+    { states: [false, true] },
+    { states: [false, true, false, true] },
+  ])("loads exactly one page after batched exit and re-entry: $states", ({ states }) => {
+    const { result, observer } = fixture();
+    enter(observer);
+    advance(100);
+    act(() => observer.emit(...states));
+    expect(result.current.visible).toHaveLength(4);
+    advance(899);
+    expect(result.current.visible).toHaveLength(4);
+    advance(117);
+    expect(result.current.visible).toHaveLength(6);
+    advance(5000);
+    expect(result.current.visible).toHaveLength(6);
+  });
+
+  it("does not load for a transient entrance when a batch ends outside", () => {
+    const { result, observer } = fixture();
+    act(() => observer.emit(true, false));
+    expect(result.current.visible).toHaveLength(2);
+    advance(2000);
+    expect(result.current.visible).toHaveLength(2);
+    enter(observer);
+    expect(result.current.visible).toHaveLength(4);
+  });
+
+  it("cancels a pending retry if a batch ends outside", () => {
+    const { result, observer } = fixture();
+    enter(observer);
+    exit(observer);
+    advance(100);
+    enter(observer);
+    act(() => observer.emit(false, true, false));
+    advance(2000);
+    expect(result.current.visible).toHaveLength(4);
+    enter(observer);
+    expect(result.current.visible).toHaveLength(6);
+  });
+
+  it("preserves a pending retry across duplicate or empty notifications", () => {
+    const { result, observer } = fixture();
+    enter(observer);
+    exit(observer);
+    advance(100);
+    enter(observer);
+    advance(500);
+    act(() => observer.emit(true, true));
+    act(() => observer.emit());
+    advance(399);
+    expect(result.current.visible).toHaveLength(4);
+    advance(17);
+    expect(result.current.visible).toHaveLength(6);
+    advance(2000);
     expect(result.current.visible).toHaveLength(6);
   });
 
