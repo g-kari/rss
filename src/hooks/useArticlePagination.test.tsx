@@ -28,8 +28,7 @@ class MockObserver {
   emit(...states: boolean[]) {
     this.callback(
       states.map(
-        (isIntersecting) =>
-          ({ target: this.target, isIntersecting }) as IntersectionObserverEntry,
+        (isIntersecting) => ({ target: this.target, isIntersecting }) as IntersectionObserverEntry,
       ),
       this as unknown as IntersectionObserver,
     );
@@ -108,22 +107,22 @@ describe("useArticlePagination sentinel cooldown", () => {
     expect(result.current.visible).toHaveLength(6);
   });
 
-  it.each([
-    { states: [false, true] },
-    { states: [false, true, false, true] },
-  ])("loads exactly one page after batched exit and re-entry: $states", ({ states }) => {
-    const { result, observer } = fixture();
-    enter(observer);
-    advance(100);
-    act(() => observer.emit(...states));
-    expect(result.current.visible).toHaveLength(4);
-    advance(899);
-    expect(result.current.visible).toHaveLength(4);
-    advance(117);
-    expect(result.current.visible).toHaveLength(6);
-    advance(5000);
-    expect(result.current.visible).toHaveLength(6);
-  });
+  it.each([{ states: [false, true] }, { states: [false, true, false, true] }])(
+    "loads exactly one page after batched exit and re-entry: $states",
+    ({ states }) => {
+      const { result, observer } = fixture();
+      enter(observer);
+      advance(100);
+      act(() => observer.emit(...states));
+      expect(result.current.visible).toHaveLength(4);
+      advance(899);
+      expect(result.current.visible).toHaveLength(4);
+      advance(117);
+      expect(result.current.visible).toHaveLength(6);
+      advance(5000);
+      expect(result.current.visible).toHaveLength(6);
+    },
+  );
 
   it("does not load for a transient entrance when a batch ends outside", () => {
     const { result, observer } = fixture();
