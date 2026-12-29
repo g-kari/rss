@@ -24,6 +24,10 @@ test.beforeAll(async () => {
           import { createRoot } from "react-dom/client";
           import { CompactArticleItem, ListArticleItem, CardArticleItem,
             MagazineFeaturedArticleItem, GalleryArticleItem } from "./src/components/article-items";
+          import ArticleContextMenu from "./src/components/ArticleContextMenu";
+          import GalleryContextMenu from "./src/components/GalleryContextMenu";
+          import { ReaderSettingsProvider } from "./src/contexts/ReaderSettingsContext";
+          import { ToastProvider } from "./src/contexts/ToastContext";
           import { SelectedArticleCtx } from "./src/contexts/SelectedArticleContext";
           import { makeArticle } from "./e2e/helpers/article";
           import { useArticleViewShortcuts } from "./src/hooks/useArticleViewShortcuts";
@@ -44,6 +48,27 @@ test.beforeAll(async () => {
               mainRef.current = element;
               if (element) element.scrollBy = onScroll;
             }}>Connected synthetic reader</div>;
+          }
+          function ContextFixture() {
+            const [target, setTarget] = useState(null);
+            const [actions, setActions] = useState(0);
+            const trigger = useRef(null);
+            const noop = () => {};
+            const count = () => setActions(n => n + 1);
+            const gallery = params.get("context") === "gallery";
+            return <ReaderSettingsProvider value={{imageDlFolder: "", imageDlFolderNsfw: ""}}>
+              <ToastProvider value={{toasts: [], success: noop, error: noop, info: noop, undo: noop, dismiss: noop}}>
+                <button ref={trigger} style={{position: "fixed", left: 20, top: Number(params.get("top"))}}
+                  onContextMenu={e => {e.preventDefault(); setTarget({article, x: e.clientX, y: e.clientY});}}>操作対象</button>
+                <output aria-label="操作回数">{actions}</output>
+                {target && (gallery ? <GalleryContextMenu target={{...target, thumb: image, images: [image]}}
+                  readIds={new Set()} bookmarkIds={new Set()} onToggleRead={count} onToggleBookmark={count}
+                  onDeleteFromGallery={count} onSelectArticle={count} onClose={() => setTarget(null)} returnFocusEl={trigger.current} />
+                  : <ArticleContextMenu target={target} readIds={new Set()} bookmarkIds={new Set()} readingListIds={new Set()}
+                  onToggleRead={count} onToggleBookmark={count} onToggleReadingList={count} onSnooze={count}
+                  onClose={() => setTarget(null)} returnFocusEl={trigger.current} />)}
+              </ToastProvider>
+            </ReaderSettingsProvider>;
           }
           function Fixture() {
             const [state, setState] = useState({read: false, bookmark: false, later: false,
@@ -72,7 +97,7 @@ test.beforeAll(async () => {
               <Reader onScroll={() => count("scrolls")} />
             </>;
           }
-          createRoot(document.getElementById("root")).render(<Fixture />);
+          createRoot(document.getElementById("root")).render(params.has("context") ? <ContextFixture /> : <Fixture />);
         `,
       },
       bundle: true,
@@ -275,4 +300,46 @@ for (const theme of ["light", "dark"] as const) {
     await count(page, "selections", 0);
     await count(page, "scrolls", 0);
   });
+}
+
+for (const kind of ["article", "gallery"] as const) {
+  for (const top of [15, 90]) {
+    test(`${kind} context at y=${top}: every command is reachable in a short viewport`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: 390, height: 140 });
+      await page.goto(`${fixtureUrl}#context=${kind}&top=${top}`);
+      const trigger = page.getByRole("button", { name: "操作対象" });
+      await trigger.click({ button: "right" });
+      const menu = page.getByRole("menu");
+      const items = menu.getByRole("menuitem");
+      await expect(items.first()).toBeFocused();
+      const box = (await menu.boundingBox())!;
+      expect(box.y).toBeGreaterThanOrEqual(0);
+      expect(box.y + box.height).toBeLessThanOrEqual(140);
+      expect(await menu.evaluate((el) => getComputedStyle(el).overflowY)).toBe("auto");
+      await menu.hover();
+      await page.mouse.wheel(0, 500);
+      await expect.poll(() => menu.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+      await page.keyboard.press("End");
+      await expect(items.last()).toBeFocused();
+      const last = (await items.last().boundingBox())!;
+      expect(last.y).toBeGreaterThanOrEqual(0);
+      expect(last.y + last.height).toBeLessThanOrEqual(140);
+      await page.keyboard.press("Home");
+      await expect(items.first()).toBeFocused();
+      const first = (await items.first().boundingBox())!;
+      expect(first.y).toBeGreaterThanOrEqual(0);
+      expect(first.y + first.height).toBeLessThanOrEqual(140);
+      await page.keyboard.press("Escape");
+      await expect(menu).toHaveCount(0);
+      await expect(trigger).toBeFocused();
+      await trigger.click({ button: "right" });
+      await expect(items.first()).toBeFocused();
+      await page.keyboard.press("End");
+      await page.keyboard.press("Enter");
+      await expect(menu).toHaveCount(0);
+      await expect(page.getByRole("status", { name: "操作回数" })).toHaveText("1");
+    });
+  }
 }
