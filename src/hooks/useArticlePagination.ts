@@ -115,17 +115,51 @@ export function useArticlePagination(
   useEffect(() => {
     if (!sentinelEl) return;
     const scrollRoot = findScrollableAncestor(sentinelEl);
+    let disposed = false;
+    let intersecting = false;
+    let retryId: ReturnType<typeof setTimeout> | null = null;
+    const cancelRetry = () => {
+      if (retryId !== null) clearTimeout(retryId);
+      retryId = null;
+    };
+    // Scroll による進入が cooldown 中でも、viewport に留まれば遷移は再通知されない。
+    // その進入だけを保留し、退出・observer 交換・別経路の loadMore で無効化する。
+    const attempt = (blockedAt: number) => {
+      if (disposed || !intersecting || !hasMoreRef.current) return;
+      if (lastLoadAtRef.current !== blockedAt) return;
+      const remaining = cooldownRemainingMs(Date.now(), blockedAt);
+      if (remaining === 0) {
+        loadMoreRef.current();
+      } else {
+        retryId = setTimeout(() => {
+          retryId = null;
+          attempt(blockedAt);
+        }, remaining + 16);
+      }
+    };
     const observer = new IntersectionObserver(
       (entries) => {
-        if (entries[0].isIntersecting && hasMoreRef.current) {
-          loadMoreRef.current();
+        if (disposed) return;
+        // The queue can contain an exit and re-entry in one callback (W3C
+        // Intersection Observer §3.2.5–6). Remember every transition, but load
+        // at most once and only if the sentinel is still intersecting at the end.
+        let changed = false;
+        for (const entry of entries) {
+          if (entry.isIntersecting === intersecting) continue;
+          intersecting = entry.isIntersecting;
+          changed = true;
         }
+        if (!changed) return;
+        cancelRetry();
+        if (intersecting) attempt(lastLoadAtRef.current);
       },
       // scrollable ancestor が見つからなければ window viewport にフォールバック
       { root: scrollRoot, rootMargin: "0px" },
     );
     observer.observe(sentinelEl);
     return () => {
+      disposed = true;
+      cancelRetry();
       observer.disconnect();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- loadMoreRef・hasMoreRef は useSyncedRef の安定参照

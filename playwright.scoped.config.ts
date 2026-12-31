@@ -4,6 +4,7 @@ import { defineConfig, devices } from "@playwright/test";
 export default defineConfig({
   testDir: "./e2e",
   testMatch: [
+    "article-pagination-cooldown.spec.ts",
     "scoped-recommendations.spec.ts",
     "reading-workspace.spec.ts",
     "recommendation-reasons.spec.ts",
