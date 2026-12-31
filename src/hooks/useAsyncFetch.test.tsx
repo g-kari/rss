@@ -232,3 +232,161 @@ describe("useAsyncFetch — initialData", () => {
     expect(result.current.data).toEqual([]);
   });
 });
+
+function deferredResponse() {
+  let resolve!: (value: Response) => void;
+  let reject!: (reason: unknown) => void;
+  const promise = new Promise<Response>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
+describe("useAsyncFetch — overlapping requests", () => {
+  it("keeps the latest lazy result when an earlier request finishes later", async () => {
+    const older = deferredResponse();
+    const newer = deferredResponse();
+    mockApiFetch.mockReturnValueOnce(older.promise).mockReturnValueOnce(newer.promise);
+    const { result } = renderHook(() => useAsyncFetch<{ value: string }>("/api/x"));
+
+    let first!: Promise<void>;
+    let second!: Promise<void>;
+    act(() => {
+      first = result.current.refetch();
+    });
+    act(() => {
+      second = result.current.refetch();
+    });
+    await act(async () => {
+      newer.resolve(jsonResponse({ value: "newer" }));
+      await second;
+    });
+    await act(async () => {
+      older.resolve(jsonResponse({ value: "older" }));
+      await first;
+    });
+    expect(result.current.data).toEqual({ value: "newer" });
+    expect(result.current.loading).toBe(false);
+    expect(result.current.error).toBeNull();
+  });
+
+  it("does not clear loading or publish an obsolete error while a newer request is pending", async () => {
+    const older = deferredResponse();
+    const newer = deferredResponse();
+    const onError = vi.fn();
+    mockApiFetch.mockReturnValueOnce(older.promise).mockReturnValueOnce(newer.promise);
+    const { result } = renderHook(() => useAsyncFetch<{ value: string }>("/api/x", { onError }));
+
+    let first!: Promise<void>;
+    let second!: Promise<void>;
+    act(() => {
+      first = result.current.refetch();
+    });
+    act(() => {
+      second = result.current.refetch();
+    });
+    await act(async () => {
+      older.reject(new Error("obsolete"));
+      await first;
+    });
+    expect(result.current.loading).toBe(true);
+    expect(result.current.error).toBeNull();
+    expect(onError).not.toHaveBeenCalled();
+    await act(async () => {
+      newer.resolve(jsonResponse({ value: "newer" }));
+      await second;
+    });
+    expect(result.current.data).toEqual({ value: "newer" });
+    expect(result.current.loading).toBe(false);
+  });
+
+  it("does not overwrite the latest error with a superseded success", async () => {
+    const older = deferredResponse();
+    const newer = deferredResponse();
+    mockApiFetch.mockReturnValueOnce(older.promise).mockReturnValueOnce(newer.promise);
+    const { result } = renderHook(() => useAsyncFetch<{ value: string }>("/api/x"));
+
+    let first!: Promise<void>;
+    let second!: Promise<void>;
+    act(() => {
+      first = result.current.refetch();
+    });
+    act(() => {
+      second = result.current.refetch();
+    });
+    await act(async () => {
+      newer.reject(new Error("latest failure"));
+      await second;
+    });
+    await act(async () => {
+      older.resolve(jsonResponse({ value: "older" }));
+      await first;
+    });
+    expect(result.current.error).toBe("latest failure");
+    expect(result.current.data).toBeNull();
+    expect(result.current.loading).toBe(false);
+  });
+
+  it("stops loading on a disabled endpoint and ignores a late fetch failure", async () => {
+    const pending = deferredResponse();
+    const onError = vi.fn();
+    mockApiFetch.mockReturnValueOnce(pending.promise);
+    const { result, rerender } = renderHook(
+      ({ ep }: { ep: string | null }) =>
+        useAsyncFetch<{ value: string }>(ep, { auto: true, onError }),
+      { initialProps: { ep: "/api/x" } as { ep: string | null } },
+    );
+    expect(result.current.loading).toBe(true);
+    rerender({ ep: null });
+    expect(result.current.loading).toBe(false);
+    await act(async () => {
+      pending.reject(new Error("obsolete"));
+      await Promise.resolve();
+    });
+    expect(result.current.error).toBeNull();
+    expect(onError).not.toHaveBeenCalled();
+    expect(mockApiFetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("ignores a pending lazy response after the endpoint changes without starting another fetch", async () => {
+    const pending = deferredResponse();
+    mockApiFetch.mockReturnValueOnce(pending.promise);
+    const { result, rerender } = renderHook(({ ep }) => useAsyncFetch<{ value: string }>(ep), {
+      initialProps: { ep: "/api/old" },
+    });
+    let first!: Promise<void>;
+    act(() => {
+      first = result.current.refetch();
+    });
+    rerender({ ep: "/api/new" });
+    expect(result.current.loading).toBe(false);
+    await act(async () => {
+      pending.resolve(jsonResponse({ value: "obsolete" }));
+      await first;
+    });
+    expect(result.current.data).toBeNull();
+    expect(mockApiFetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("manual refetch supersedes auto fetch and preserves latest result", async () => {
+    const older = deferredResponse();
+    const newer = deferredResponse();
+    mockApiFetch.mockReturnValueOnce(older.promise).mockReturnValueOnce(newer.promise);
+    const { result } = renderHook(() => useAsyncFetch<{ value: string }>("/api/x", { auto: true }));
+    let second!: Promise<void>;
+    act(() => {
+      second = result.current.refetch();
+    });
+    await act(async () => {
+      newer.resolve(jsonResponse({ value: "newer" }));
+      await second;
+    });
+    await act(async () => {
+      older.resolve(jsonResponse({ value: "older" }));
+      await Promise.resolve();
+    });
+    expect(result.current.data).toEqual({ value: "newer" });
+    expect(result.current.loading).toBe(false);
+  });
+});

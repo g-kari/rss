@@ -102,37 +102,46 @@ export function useAsyncFetch<T>(
   const fetcherRef = useSyncedRef(fetcher);
   const formatErrorRef = useSyncedRef(formatError ?? defaultFormatError);
   const onErrorRef = useSyncedRef(onError);
+  const activeRequestRef = useRef<AbortController | null>(null);
 
   /**
-   * 共通 fetch 実装。`signal` は auto モードでは AbortController から渡され、
-   * lazy `refetch()` 経由では undefined (キャンセル不要)。
+   * 自動取得・手動再取得ともに最新のリクエストだけが状態を更新する。
+   * AbortSignal を無視する fetcher でも、遅れて届いた結果は採用しない。
    */
   const runFetch = useCallback(
-    async (targetEndpoint: string, signal: AbortSignal | undefined): Promise<void> => {
+    async (targetEndpoint: string): Promise<void> => {
+      activeRequestRef.current?.abort();
+      const controller = new AbortController();
+      activeRequestRef.current = controller;
+      const { signal } = controller;
+      const isCurrent = () => activeRequestRef.current === controller && !signal.aborted;
       setLoading(true);
       setError(null);
       try {
         let value: T;
         const customFetcher = fetcherRef.current;
         if (customFetcher) {
-          // signal がない (lazy refetch) ときは never-abort signal を渡す
-          value = await customFetcher(targetEndpoint, signal ?? new AbortController().signal);
+          value = await customFetcher(targetEndpoint, signal);
         } else {
-          const res = await apiFetch(targetEndpoint, signal ? { signal } : undefined);
+          const res = await apiFetch(targetEndpoint, { signal });
           if (!res.ok) throw new Error(`HTTP ${res.status}`);
           const raw: unknown = await res.json();
+          if (!isCurrent()) return;
           const t = transformRef.current;
           value = t ? t(raw) : (raw as T);
         }
-        if (signal?.aborted) return;
+        if (!isCurrent()) return;
         setData(value);
       } catch (err) {
-        if (isAbortError(err)) return;
+        if (!isCurrent() || isAbortError(err)) return;
         const msg = formatErrorRef.current(err);
         setError(msg);
         onErrorRef.current?.(msg);
       } finally {
-        if (!signal?.aborted) setLoading(false);
+        if (isCurrent()) {
+          activeRequestRef.current = null;
+          setLoading(false);
+        }
       }
     },
     // 全 dep は ref 経由で最新値を参照するため deps 不要
@@ -146,15 +155,21 @@ export function useAsyncFetch<T>(
   const refetch = useCallback(async (): Promise<void> => {
     const ep = endpointRef.current;
     if (ep === null) return;
-    await runFetch(ep, undefined);
+    await runFetch(ep);
   }, [runFetch]);
 
   useEffect(() => {
-    if (!auto) return;
-    if (endpoint === null) return;
-    const controller = new AbortController();
-    void runFetch(endpoint, controller.signal);
-    return () => controller.abort();
+    if (auto && endpoint !== null) {
+      void runFetch(endpoint);
+    } else if (activeRequestRef.current === null) {
+      // 取得先が無効になった場合など、前の取得中表示を残さない。
+      setLoading(false);
+    }
+    return () => {
+      const request = activeRequestRef.current;
+      activeRequestRef.current = null;
+      request?.abort();
+    };
     // deps array は呼び出し側からの追加 deps を spread する。ESLint exhaustive-deps は
     // 動的 deps を解析できないため例外的に disable する。
     // eslint-disable-next-line react-hooks/exhaustive-deps
