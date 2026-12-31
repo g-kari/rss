@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type ChangeEvent } from "react";
+import { useId, useRef, useState, type ChangeEvent } from "react";
 import { useToast } from "@/contexts/ToastContext";
 import { useFullTextSearch } from "../../hooks/useFullTextSearch";
 import { SAVED_SEARCH_STORAGE_ERROR } from "../../lib/saved-search-store";
@@ -44,6 +44,7 @@ export default function ImportExportTabPanel({
   const toast = useToast();
   const { savedSearches, importSaved } = useFullTextSearch();
   const importRef = useRef<HTMLInputElement>(null);
+  const opmlDescriptionId = useId();
   const savedSearchImportRef = useRef<HTMLInputElement>(null);
   const [opmlLoading, setOpmlLoading] = useState(false);
   const [savedSearchLoading, setSavedSearchLoading] = useState(false);
@@ -156,10 +157,19 @@ export default function ImportExportTabPanel({
           aria-label="OPML 入出力"
           className="flex flex-wrap gap-2"
         >
+          <p
+            id={opmlDescriptionId}
+            className="basis-full text-[12px] text-text-soft leading-relaxed"
+          >
+            OPML
+            は購読とグループの移行用です。フォルダーの階層は保持されません。直近のフォルダー名が同じ購読は同じグループにまとまります。空のグループは出力されません。検索条件・記事状態・メモなどは別途
+            JSON で保存してください。
+          </p>
           {/* OPML エクスポート */}
           <button
             type="button"
             disabled={opmlLoading}
+            aria-describedby={opmlDescriptionId}
             onClick={handleExport}
             className="flex items-center gap-1.5 px-3 py-1.5 text-[12px] rounded-lg border border-border-default text-text-default hover:bg-surface-hover transition-colors disabled:opacity-50"
           >
@@ -192,6 +202,7 @@ export default function ImportExportTabPanel({
           <button
             type="button"
             disabled={opmlLoading}
+            aria-describedby={opmlDescriptionId}
             onClick={() => importRef.current?.click()}
             className="flex items-center gap-1.5 px-3 py-1.5 text-[12px] rounded-lg border border-border-default text-text-default hover:bg-surface-hover transition-colors disabled:opacity-50"
           >

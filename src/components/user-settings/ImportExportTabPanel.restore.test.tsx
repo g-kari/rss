@@ -46,6 +46,19 @@ async function selectFile(kind: "notes" | "article-state" | "collections", conte
 beforeEach(() => vi.clearAllMocks());
 afterEach(cleanup);
 
+it("explains the OPML scope and flat folder behavior before selecting a file", () => {
+  render(<ImportExportTabPanel {...props} />);
+  const importButton = screen.getByRole("button", { name: "OPMLインポート" });
+  const exportButton = screen.getByRole("button", { name: "OPMLエクスポート" });
+  const description = screen.getByText(/フォルダーの階層は保持されません/);
+  expect(description).toBeVisible();
+  expect(description).toHaveTextContent("直近のフォルダー名が同じ購読は同じグループ");
+  expect(description).toHaveTextContent("検索条件・記事状態・メモなどは別途 JSON");
+  expect(description).toHaveTextContent("空のグループは出力されません");
+  expect(importButton).toHaveAccessibleDescription(description.textContent!);
+  expect(exportButton).toHaveAccessibleDescription(description.textContent!);
+});
+
 it("matches the real note setter limit and reports overlong notes as excluded", async () => {
   localStorage.clear();
   const fresh = makeArticle({ id: "fresh", link: "https://example.test/b" });

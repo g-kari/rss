@@ -181,6 +181,23 @@ test.describe("OPML browser entry points", () => {
     for (const entry of ["sidebar", "settings"] as const) {
       test.describe(`${width}px ${entry}`, () => {
         test.use({ viewport: { width, height: 844 } });
+        if (entry === "settings") {
+          test("explains the scope of an OPML backup before a file is selected", async ({
+            page,
+          }) => {
+            const note = section(page, entry).getByText(/フォルダーの階層は保持されません/);
+            await note.scrollIntoViewIfNeeded();
+            await expect(note).toBeInViewport({ ratio: 0.99 });
+            await expect(note).toContainText("直近のフォルダー名が同じ購読は同じグループ");
+            await expect(note).toContainText("検索条件・記事状態・メモなどは別途 JSON");
+            for (const name of ["OPMLインポート", "OPMLエクスポート"]) {
+              await expect(
+                section(page, entry).getByRole("button", { name }),
+              ).toHaveAccessibleDescription(/フォルダーの階層は保持されません/);
+            }
+            expect(diagnostics.get(page)!.posts).toEqual([]);
+          });
+        }
         test("metadata failure clears busy state and the same file can be selected again", async ({
           page,
         }, testInfo) => {

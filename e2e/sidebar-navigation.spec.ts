@@ -75,6 +75,29 @@ for (const viewport of [
       await page.keyboard.press("Escape");
     });
 
+    test("OPMLの制約が画面内に収まり、操作前に読み取れる", async ({ page }) => {
+      const trigger = page.getByRole("button", { name: "その他のメニュー", exact: true });
+      await trigger.click();
+      const menu = page.getByRole("menu", { name: "その他のメニュー", exact: true });
+      for (const [name, description] of [
+        ["OPML インポート", /直近の同名フォルダーは同じグループ/],
+        ["OPML エクスポート", /購読と空でないグループのみ/],
+      ] as const) {
+        const item = menu.getByRole("menuitem", { name, exact: true });
+        await item.focus();
+        await expect(item).toBeFocused();
+        await expect(item).toHaveAccessibleDescription(description);
+        const note = item.getByText(description);
+        await note.scrollIntoViewIfNeeded();
+        await expect(note).toBeInViewport({ ratio: 0.99 });
+        const box = await note.boundingBox();
+        expect(box!.x).toBeGreaterThanOrEqual(0);
+        expect(box!.x + box!.width).toBeLessThanOrEqual(viewport.width);
+      }
+      await page.keyboard.press("Escape");
+      await expect(trigger).toBeFocused();
+    });
+
     test("モーダルを閉じた後も、通知切替中もキーボード操作が途切れない", async ({ page }) => {
       const trigger = page.getByRole("button", { name: "その他のメニュー", exact: true });
       await trigger.click();
