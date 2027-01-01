@@ -85,6 +85,15 @@ export default function FeedQuickSwitchModal({
   }, [cursor]);
 
   function handleKeyDown(e: KeyboardEvent) {
+    // IME owns candidate navigation/confirmation, including Safari's keyCode 229 fallback.
+    // Keep composing Escape out of the dialog trap without cancelling the native IME action.
+    if (
+      (e.nativeEvent.isComposing || e.keyCode === 229) &&
+      ["ArrowDown", "ArrowUp", "Enter", "Escape"].includes(e.key)
+    ) {
+      e.stopPropagation();
+      return;
+    }
     if (e.key === "ArrowDown") {
       e.preventDefault();
       setCursor((c) => Math.min(c + 1, filtered.length - 1));
