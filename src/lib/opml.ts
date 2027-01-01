@@ -51,6 +51,17 @@ function sanitizeFolderName(name: string): string {
   return stripControlChars(name).slice(0, FEED_GROUP_NAME_MAX_LENGTH);
 }
 
+/** Prefer a usable title, otherwise keep the OPML text label. */
+function getOutlineLabel(
+  outline: OpmlOutline,
+  sanitize: (value: string) => string,
+): string | undefined {
+  const title = sanitize(outline["@_title"] ?? "");
+  if (title.trim()) return title;
+  const text = sanitize(outline["@_text"] ?? "");
+  return text.trim() ? text : undefined;
+}
+
 /**
  * feed 一覧 + feed group を OPML 2.0 XML 文字列にシリアライズする。
  * group に属する feed は `<outline>` ネストで、所属なし feed は body 直下に列挙する。
@@ -128,15 +139,13 @@ export function extractFeeds(outline: OpmlOutline, depth = 0, folder?: string): 
   if (outline["@_xmlUrl"]) {
     results.push({
       url: outline["@_xmlUrl"],
-      title: sanitizeTitle(outline["@_title"] ?? outline["@_text"] ?? outline["@_xmlUrl"]),
+      title: getOutlineLabel(outline, sanitizeTitle) ?? sanitizeTitle(outline["@_xmlUrl"]),
       siteUrl: sanitizeSiteUrl(outline["@_htmlUrl"] ?? ""),
       folder,
     });
   }
   const isFolder = !outline["@_xmlUrl"] && outline.outline;
-  const childFolder = isFolder
-    ? sanitizeFolderName(outline["@_title"] ?? outline["@_text"] ?? "") || undefined
-    : folder;
+  const childFolder = isFolder ? getOutlineLabel(outline, sanitizeFolderName) : folder;
   for (const child of toArray(outline.outline)) {
     results.push(...extractFeeds(child, depth + 1, childFolder));
   }
