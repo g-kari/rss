@@ -16,10 +16,16 @@ import { useFullTextSearch } from "../../hooks/useFullTextSearch";
 import { usePopupLock } from "../../hooks/usePopupLock";
 
 // listbox に並べる候補項目の型。saved (保存済み検索) と history (履歴)
-// の 2 source を kind で区別して 1 つの index で管理する。
+// の 2 source を kind で区別し、候補の ID / クエリで選択を保持する。
+const NO_SUGGESTION = -1;
+
 type SuggestionItem =
   | { kind: "saved"; id: string; name: string; query: string }
   | { kind: "history"; query: string };
+
+function suggestionKey(item: SuggestionItem): string {
+  return item.kind === "saved" ? `s:${item.id}` : `h:${item.query}`;
+}
 
 export default function SearchBar() {
   const { rawQuery, updateQuery, searchRef } = useArticleFilter();
@@ -30,7 +36,7 @@ export default function SearchBar() {
   const listboxRef = useRef<HTMLDivElement>(null);
   const [savingSearch, setSavingSearch] = useState<{ name: string; query: string } | null>(null);
   const saveNameInputRef = useRef<HTMLInputElement>(null);
-  const [cursor, setCursor] = useState(0);
+  const [selectedKey, setSelectedKey] = useState<string | null>(null);
 
   const { savedSearches, save: saveSearch, removeSaved, storageError } = useFullTextSearch();
   const isSavingSearch = savingSearch !== null;
@@ -68,7 +74,7 @@ export default function SearchBar() {
     setShowHistory(false);
   }, [searchRef]);
 
-  // saved → history の順で flatten。Arrow キーは uniform な index で管理する。
+  // saved → history の順で flatten。表示位置は現在の配列から計算する。
   const items = useMemo<SuggestionItem[]>(
     () => [
       ...savedSearches.map((s) => ({
@@ -82,22 +88,19 @@ export default function SearchBar() {
     [savedSearches, history],
   );
 
-  // 候補数が変化したとき cursor を range 内に clamp。dropdown を閉じたら 0 に戻す。
+  // Derive the current row by identity on every render, not by its previous
+  // position. A removed selection must not apply/delete a replacement row.
+  const cursor =
+    selectedKey === null
+      ? NO_SUGGESTION
+      : items.findIndex((item) => suggestionKey(item) === selectedKey);
   useEffect(() => {
-    if (!showHistory) {
-      setCursor(0);
-      return;
-    }
-    if (items.length === 0) {
-      setCursor(0);
-    } else if (cursor > items.length - 1) {
-      setCursor(items.length - 1);
-    }
-  }, [items.length, showHistory, cursor]);
+    if (selectedKey !== null && (!showHistory || cursor === NO_SUGGESTION)) setSelectedKey(null);
+  }, [cursor, selectedKey, showHistory]);
 
   // ハイライト中の option を viewport 内に保つ (FeedQuickSwitchModal 同パターン)。
   useEffect(() => {
-    if (!showHistory) return;
+    if (!showHistory || cursor === NO_SUGGESTION) return;
     const el = listboxRef.current?.querySelector<HTMLElement>(`#search-suggestion-${cursor}`);
     el?.scrollIntoView({ block: "nearest" });
   }, [cursor, showHistory]);
@@ -139,22 +142,22 @@ export default function SearchBar() {
       if (listboxOpen) {
         if (e.key === "ArrowDown") {
           e.preventDefault();
-          setCursor((c) => (c < items.length - 1 ? c + 1 : 0));
+          setSelectedKey(suggestionKey(items[cursor < items.length - 1 ? cursor + 1 : 0]));
           return;
         }
         if (e.key === "ArrowUp") {
           e.preventDefault();
-          setCursor((c) => (c > 0 ? c - 1 : items.length - 1));
+          setSelectedKey(suggestionKey(items[cursor > 0 ? cursor - 1 : items.length - 1]));
           return;
         }
         if (e.key === "Home") {
           e.preventDefault();
-          setCursor(0);
+          setSelectedKey(suggestionKey(items[0]));
           return;
         }
         if (e.key === "End") {
           e.preventDefault();
-          setCursor(items.length - 1);
+          setSelectedKey(suggestionKey(items[items.length - 1]));
           return;
         }
         if (e.key === "Enter") {
@@ -201,7 +204,8 @@ export default function SearchBar() {
     ],
   );
 
-  const activeDescendantId = listboxOpen ? `search-suggestion-${cursor}` : undefined;
+  const activeDescendantId =
+    listboxOpen && cursor >= 0 && cursor < items.length ? `search-suggestion-${cursor}` : undefined;
   const savedCount = savedSearches.length;
 
   return (
@@ -216,10 +220,18 @@ export default function SearchBar() {
         inputMode="search"
         placeholder="検索... (/ でフォーカス、title:foo OR -bar 等)"
         value={rawQuery}
-        onChange={(e) => updateQuery(e.target.value)}
+        onChange={(e) => {
+          // Editing the query cancels the active suggestion, but keeps the list
+          // available for an explicit Arrow/Home/End or pointer selection.
+          setSelectedKey(null);
+          updateQuery(e.target.value);
+        }}
         onKeyDown={handleSearchKeyDown}
         onFocus={() => {
-          if (history.length > 0 || savedSearches.length > 0) setShowHistory(true);
+          if (!showHistory && items.length > 0) {
+            setSelectedKey(suggestionKey(items[0]));
+            setShowHistory(true);
+          }
         }}
         // WAI-ARIA combobox pattern: input を combobox として宣言し、
         // listbox を aria-controls で関連付け、現在ハイライト中の option を
@@ -336,7 +348,7 @@ export default function SearchBar() {
               item.kind === "history" && savedCount > 0 && i === savedCount;
             const removeLabel = item.kind === "saved" ? "保存検索を削除" : "履歴から削除";
             return (
-              <Fragment key={item.kind === "saved" ? `s:${item.id}` : `h:${item.query}`}>
+              <Fragment key={suggestionKey(item)}>
                 {isHistorySectionStart && (
                   <div
                     role="presentation"
@@ -358,7 +370,7 @@ export default function SearchBar() {
                     e.preventDefault();
                     applyHistoryItem(item.query);
                   }}
-                  onMouseEnter={() => setCursor(i)}
+                  onMouseEnter={() => setSelectedKey(suggestionKey(item))}
                   title={item.kind === "saved" ? item.query : undefined}
                 >
                   <span className="flex items-center gap-1.5 flex-1 min-w-0">
