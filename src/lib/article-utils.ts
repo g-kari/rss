@@ -211,14 +211,14 @@ export function getDateRangeStart(range: DateRange, now = new Date()): Date | nu
     d.setDate(d.getDate() - 7);
     return d;
   }
-  if (range === "month") {
-    const d = new Date(now);
-    d.setMonth(d.getMonth() - 1);
-    return d;
-  }
-  // year
+  // 月末・うるう日は対象月の最終日まで。月を移動してから日を補正すると
+  // 存在しない暦日が翌月へ繰り越されるため、年月日を一度に設定する。
+  const targetYear = now.getFullYear() - (range === "year" ? 1 : 0);
+  const targetMonth = now.getMonth() - (range === "month" ? 1 : 0);
+  const monthEnd = new Date(now);
+  monthEnd.setFullYear(targetYear, targetMonth + 1, 0);
   const d = new Date(now);
-  d.setFullYear(d.getFullYear() - 1);
+  d.setFullYear(targetYear, targetMonth, Math.min(now.getDate(), monthEnd.getDate()));
   return d;
 }
 
