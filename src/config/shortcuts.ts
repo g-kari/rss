@@ -25,6 +25,7 @@ import { SPECIAL_FEED_IDS } from "../lib/storage";
 import { isArticleRead } from "../lib/article-filter";
 import { isAbortError } from "../lib/fetch";
 import { devError } from "../lib/dev-log";
+import { escapeMarkdownDestination } from "../lib/export-shared";
 
 export interface ShortcutContext {
   list: Article[];
@@ -547,7 +548,7 @@ export const SHORTCUT_DEFS: readonly ShortcutDef[] = [
           "\\$&",
         );
         clipboardWrite(
-          `[${mdTitle}](${ctx.selectedArticle.link})`,
+          `[${mdTitle}](${escapeMarkdownDestination(ctx.selectedArticle.link)})`,
           "Markdownリンクをコピーしました",
           ctx.showToast,
         );

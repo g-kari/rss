@@ -4,6 +4,7 @@ import {
   buildArticleMetaLine,
   buildFeedTitleMap,
   clampSummaryText,
+  escapeMarkdownDestination,
   groupArticlesByFeed,
   selectArticlesByIds,
 } from "@/lib/export-shared";
@@ -46,7 +47,8 @@ export function exportArticlesToMarkdown(
     lines.push(`## ${escapeMarkdown(feedTitleMap.get(feedHash) ?? "不明なフィード")}`, "");
 
     for (const article of feedArticles) {
-      lines.push(`### [${escapeMarkdown(article.title)}](${article.link})`, "");
+      const destination = escapeMarkdownDestination(article.link);
+      lines.push(`### [${escapeMarkdown(article.title)}](${destination})`, "");
 
       const metaLine = buildArticleMetaLine(article);
       if (metaLine) lines.push(metaLine, "");
@@ -92,7 +94,8 @@ export function exportNotesToMarkdown(
     lines.push(`## ${escapeMarkdown(feedTitleMap.get(feedHash) ?? "不明なフィード")}`, "");
 
     for (const article of feedArticles) {
-      lines.push(`### [${escapeMarkdown(article.title)}](${article.link})`, "");
+      const destination = escapeMarkdownDestination(article.link);
+      lines.push(`### [${escapeMarkdown(article.title)}](${destination})`, "");
 
       const metaLine = buildArticleMetaLine(article);
       if (metaLine) lines.push(metaLine, "");

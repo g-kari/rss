@@ -6,6 +6,7 @@ import { useToast } from "@/contexts/ToastContext";
 import { useArticleFilter } from "@/contexts/ArticleFilterContext";
 import { isAbortError } from "../../lib/fetch";
 import { devError } from "../../lib/dev-log";
+import { escapeMarkdownDestination } from "../../lib/export-shared";
 import {
   computeSelectionPopupLayout,
   type SelectionPopupLayout,
@@ -156,7 +157,8 @@ export default function SelectionExcludePopup({
 
   function doCopyQuote(e: { preventDefault: () => void }) {
     e.preventDefault();
-    const quote = `> ${popup.text.replace(/\n/g, "\n> ")}\n\n— [${article.title}](${article.link})`;
+    const destination = escapeMarkdownDestination(article.link);
+    const quote = `> ${popup.text.replace(/\n/g, "\n> ")}\n\n— [${article.title}](${destination})`;
     navigator.clipboard
       .writeText(quote)
       .then(() => toast.success("引用をコピーしました"))
