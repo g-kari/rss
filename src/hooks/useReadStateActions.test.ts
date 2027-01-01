@@ -30,6 +30,8 @@ interface Harness {
   result: { current: ReturnType<typeof useReadStateActions> };
   toast: ToastApi;
   getRead: () => Set<string>;
+  getSnoozes: () => Record<string, string>;
+  sync: ReturnType<typeof vi.fn>;
   getPendingAdded: () => Set<string>;
   getPendingRemoved: () => Set<string>;
   /** toast.undo に渡された callback を発火する */
@@ -49,6 +51,8 @@ function setup(articles: Article[], initialRead: string[] = []): Harness {
     dismiss: vi.fn(),
   };
   let read = new Set<string>(initialRead);
+  let snoozes: Record<string, string> = {};
+  const sync = vi.fn();
   const noop = () => {};
   const refs: {
     stateRef: { current: ReadStateSets };
@@ -73,7 +77,7 @@ function setup(articles: Article[], initialRead: string[] = []): Harness {
     const pendingNotesChangedRef = useRef<Set<string>>(new Set());
     const pendingNotesRemovedRef = useRef<Set<string>>(new Set());
     const globalFilterDirtyRef = useRef(false);
-    const scheduleSyncRef = useRef<() => void>(() => {});
+    const scheduleSyncRef = useRef<() => void>(sync);
 
     const setReadIds: Dispatch<SetStateAction<Set<string>>> = (action) => {
       read = typeof action === "function" ? action(read) : action;
@@ -90,7 +94,9 @@ function setup(articles: Article[], initialRead: string[] = []): Harness {
       stateRef,
       setReadIds,
       setReadBeforeTimestamp: noop,
-      setSnoozedUntil: noop,
+      setSnoozedUntil: (action) => {
+        snoozes = typeof action === "function" ? action(snoozes) : action;
+      },
       setNotesState: noop,
       setGlobalFilterState: noop,
       setTtlDaysState: noop,
@@ -108,6 +114,8 @@ function setup(articles: Article[], initialRead: string[] = []): Harness {
     result,
     toast,
     getRead: () => refs.stateRef.current.read,
+    getSnoozes: () => snoozes,
+    sync,
     getPendingAdded: () => refs.pendingAddedRef.current.read,
     getPendingRemoved: () => refs.pendingRemovedRef.current.read,
     fireUndo: () => {
@@ -158,5 +166,54 @@ describe("useReadStateActions#markAllReadWithUndo (差分復元 #1086)", () => {
     // a1 は元々既読なので undo 後も既読のまま、a2 のみ巻き戻る
     expect(h.getRead().has("a1")).toBe(true);
     expect(h.getRead().has("a2")).toBe(false);
+  });
+});
+
+describe("useReadStateActions snooze deadlines", () => {
+  it("saves one absolute deadline for the entire selection and schedules sync once", () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(new Date("2026-12-23T21:55:00+09:00"));
+      const h = setup([makeArticle("a1"), makeArticle("a2")]);
+      const untilMs = Date.parse("2026-12-23T22:00:00+09:00");
+      act(() => {
+        expect(h.result.current.snoozeArticle(["a1", "a2"], { untilMs })).toBe(true);
+      });
+      expect(h.getSnoozes()).toEqual({
+        a1: "2026-12-23T13:00:00.000Z",
+        a2: "2026-12-23T13:00:00.000Z",
+      });
+      expect(h.sync).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it("rejects expired and empty batch without updating persistence or sync", () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(new Date("2026-12-23T22:00:00+09:00"));
+      const h = setup([makeArticle("a1")]);
+      act(() => {
+        expect(h.result.current.snoozeArticle("a1", { untilMs: Date.now() })).toBe(false);
+        expect(h.result.current.snoozeArticle([], 3600000)).toBe(false);
+      });
+      expect(h.getSnoozes()).toEqual({});
+      expect(h.sync).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it("preserves the existing relative API", () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(new Date("2026-12-23T21:55:00+09:00"));
+      const h = setup([makeArticle("a1")]);
+      act(() => {
+        expect(h.result.current.snoozeArticle("a1", 3600000)).toBe(true);
+      });
+      expect(h.getSnoozes()).toEqual({ a1: "2026-12-23T13:55:00.000Z" });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

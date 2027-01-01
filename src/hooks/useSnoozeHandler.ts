@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useMemo } from "react";
+import type { SnoozeAction, SnoozeSelection } from "../lib/snooze-selection";
 import type { Article } from "../types";
 
 interface ToastApi {
@@ -11,7 +12,7 @@ interface UseSnoozeHandlerOptions {
   snoozeTargetId: string | null;
   articles: Article[];
   filtered: Article[];
-  snoozeArticle: (id: string, durationMs: number) => void;
+  snoozeArticle: SnoozeAction;
   setSelectedArticle: (a: Article | null) => void;
   toast: ToastApi;
 }
@@ -20,7 +21,7 @@ interface SnoozeHandlerState {
   /** スヌーズ対象記事のタイトル (UI モーダル表示用、対象なしなら空文字) */
   snoozeArticleTitle: string;
   /** スヌーズを実行: 既読化マーク + toast + 次記事へ自動遷移 */
-  handleSnooze: (durationMs: number) => void;
+  handleSnooze: (selection: SnoozeSelection) => boolean;
 }
 
 /**
@@ -43,16 +44,23 @@ export function useSnoozeHandler({
   );
 
   const handleSnooze = useCallback(
-    (durationMs: number) => {
-      if (!snoozeTargetId) return;
-      snoozeArticle(snoozeTargetId, durationMs);
-      const hours = Math.round(durationMs / (60 * 60 * 1000));
-      toast.info(hours < 24 ? `${hours}時間スヌーズ` : "スヌーズ設定");
+    (selection: SnoozeSelection) => {
+      if (!snoozeTargetId || !articles.some((a) => a.id === snoozeTargetId)) return false;
+      if (!snoozeArticle(snoozeTargetId, selection)) return false;
+      if (typeof selection === "number") {
+        const hours = Math.round(selection / (60 * 60 * 1000));
+        toast.info(hours < 24 ? `${hours}時間スヌーズ` : "スヌーズ設定");
+      } else {
+        toast.info(
+          `${new Date(selection.untilMs).toLocaleString("ja-JP", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })} までスヌーズ`,
+        );
+      }
       const idx = filtered.findIndex((a) => a.id === snoozeTargetId);
-      const next = filtered[idx + 1];
+      const next = idx >= 0 ? filtered[idx + 1] : undefined;
       if (next) setSelectedArticle(next);
+      return true;
     },
-    [snoozeTargetId, snoozeArticle, toast, filtered, setSelectedArticle],
+    [snoozeTargetId, snoozeArticle, toast, articles, filtered, setSelectedArticle],
   );
 
   return { snoozeArticleTitle, handleSnooze };

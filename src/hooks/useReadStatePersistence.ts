@@ -1,5 +1,7 @@
 "use client";
 
+import type { SnoozeAction } from "../lib/snooze-selection";
+
 import {
   useEffect,
   useState,
@@ -78,7 +80,7 @@ export interface ReadStatePersistenceResult {
   toggleBookmark: (articleId: string) => void;
   toggleReadingList: (articleId: string) => void;
   toggleLike: (articleId: string) => void;
-  snoozeArticle: (articleId: string, durationMs: number) => void;
+  snoozeArticle: SnoozeAction;
   setNote: (articleId: string, text: string) => void;
   deleteNote: (articleId: string) => void;
   stateRef: MutableRefObject<ReadStateSets>;
